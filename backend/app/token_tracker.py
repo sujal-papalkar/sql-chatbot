@@ -173,12 +173,11 @@ def log_token_usage(
     )
     print(log_entry, flush=True)
 
-    # 2. Append to Excel File (token_usage_details.xlsx)
+    # 2. Append to Excel File (token_usage_details.xlsx) — tokenized question & token counts only (no detokenized answers)
     row_data = {
         "Timestamp": timestamp,
-        "Asked Question": question,
+        "Asked Question (Tokenized)": question,
         "Routing Method": routing_method,
-        "Given Answer": display_answer,
         "Total Records Fired": total_records,
         "SQL Model": sql_model,
         "SQL Prompt Tokens": sql_prompt if not is_sql_cached else 0,

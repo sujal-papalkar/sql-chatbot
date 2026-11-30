@@ -26,7 +26,7 @@ async def get_pool() -> asyncpg.Pool:
             min_size=2,
             max_size=10,
             command_timeout=settings.query_timeout_seconds,
-            server_settings={"search_path": "public, dwc, rac"},
+            server_settings={"search_path": ", ".join(s.strip() for s in settings.db_schemas.split(","))},
         )
     return _pool
 
@@ -38,13 +38,35 @@ async def close_pool() -> None:
         _pool = None
 
 
-async def run_readonly_query(sql: str) -> tuple[list[str], list[dict]]:
+async def explain_query_cost(conn, sql: str) -> float:
+    """Runs EXPLAIN (FORMAT JSON) and returns total plan cost."""
+    import json as _json
+    row = await conn.fetchval(f"EXPLAIN (FORMAT JSON) {sql}")
+    plan_data = _json.loads(row) if isinstance(row, str) else row
+    if isinstance(plan_data, list) and plan_data:
+        return float(plan_data[0].get("Plan", {}).get("Total Cost", 0.0))
+    return 0.0
+
+
+async def run_readonly_query(sql: str, check_explain: bool = True) -> tuple[list[str], list[dict]]:
     pool = await get_pool()
 
     for attempt in range(2):
         try:
             async with pool.acquire() as conn:
                 try:
+                    if check_explain and getattr(settings, "explain_max_cost", 0) > 0:
+                        try:
+                            cost = await explain_query_cost(conn, sql)
+                            if cost > settings.explain_max_cost:
+                                raise ValueError(
+                                    f"Query plan cost ({cost:.1f}) exceeds allowed limit ({settings.explain_max_cost:.1f}). Please narrow your filters."
+                                )
+                        except ValueError:
+                            raise
+                        except Exception as exp_err:
+                            logger.debug("EXPLAIN check skipped: %s", exp_err)
+
                     stmt = await conn.prepare(sql)
                     columns = [a.name for a in stmt.get_attributes()]
                     records = await stmt.fetch(timeout=settings.query_timeout_seconds)

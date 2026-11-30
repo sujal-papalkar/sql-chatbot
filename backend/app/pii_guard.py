@@ -47,15 +47,25 @@ class PIITokenizer:
         r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
     )
 
-    # 4. Honorific Person Names (e.g., Dr. Anand Kulkarni, Mr. Rajesh Patil, patient Priya Sharma)
+    # 4. Honorific Person Names (e.g., Dr. Anand Kulkarni, Dr. Sharma, Mr. Rajesh Patil, patient Anil)
     PERSON_HONORIFIC_PATTERN = re.compile(
-        r"\b(?:(?i:Dr\.?|Doctor|Mr\.?|Mrs\.?|Ms\.?|Shri|Smt\.?|patient|pt\.?))\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b",
+        r"\b(?:(?i:Dr\.?|Doctor|Mr\.?|Mrs\.?|Ms\.?|Shri|Smt\.?|patient|pt\.?))\s+([A-Z][a-zA-Z']+(?:\s+[A-Z][a-zA-Z']+){0,2})\b",
     )
 
-    # 5. Targeted Person Names after prepositions (e.g., "for Rajesh Patil", "of Priya Deshmukh", "named Amit Shah")
+    # 5. Targeted Person Names after prepositions (e.g., "for Rajesh Patil", "of O'Brien", "named Priyanka")
     PERSON_CONTEXT_PATTERN = re.compile(
-        r"\b(?:(?i:for|of|named|about|with))\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b",
+        r"\b(?:(?i:for|of|named|about|with))\s+([A-Z][a-zA-Z']+(?:\s+[A-Z][a-zA-Z']+){0,2})\b",
     )
+
+    # Ambiguous common English/clinical words that may also appear as surnames (skip unless cued or mid-sentence capitalized)
+    AMBIGUOUS_NAME_WORDS = {"more", "all", "new", "old", "active", "visit", "pain", "test", "case"}
+    NON_NAME_WORDS = {
+        "id", "rcc", "no", "number", "details", "detail", "summary", "history", "record", "records",
+        "info", "information", "list", "status", "gender", "age", "address", "phone", "email",
+        "allopathy", "ayurvedic", "baseline", "visit", "dwc", "rac", "comorbidity", "comorbidities",
+        "medication", "medications", "diagnosis", "section", "clinic", "data",
+    }
+    NAME_CUE_PREFIX = re.compile(r"\b(?:patient|pt\.?|mr\.?|mrs\.?|ms\.?|dr\.?|doctor|shri|smt\.?|of|for|named|about)\s*$", re.IGNORECASE)
 
     # 6. Standalone Full Name (e.g., in table columns or isolated strings: "Rajesh Patil")
     STANDALONE_NAME_PATTERN = re.compile(
@@ -63,8 +73,9 @@ class PIITokenizer:
     )
 
     # 7. Location / Address cues (e.g. "in Pune", "at Kothrud", "city Mumbai", pincodes like 411038)
+    # Negative lookahead excludes month names (e.g. "in November", "in October") from being treated as locations.
     LOCATION_PATTERN = re.compile(
-        r"\b(?:(?i:city|location|at|in|area))\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\b|\b\d{6}\b",
+        r"\b(?:(?i:city|location|at|in|area))\s+(?!(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\b)([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\b|\b\d{6}\b",
     )
 
     SYSTEM_EXCLUSIONS = {
@@ -159,18 +170,77 @@ class PIITokenizer:
                 logger.debug("Presidio analysis pass skipped: %s", e)
 
         # 5. Native Clinical Rule-based Person Recognition (Honorifics & Preposition cues)
+        try:
+            from app.snapshot import get_snapshot
+            _snap_for_words = get_snapshot()
+        except Exception:
+            _snap_for_words = None
+        non_name_words = set(self.NON_NAME_WORDS)
+        if _snap_for_words is not None:
+            for kw in getattr(_snap_for_words, "synonyms", {}):
+                non_name_words.add(kw.lower())
+            for terms in getattr(_snap_for_words, "master_terms", {}).values():
+                for t in terms:
+                    non_name_words.update(t.lower().split())
+
         for match in self.PERSON_HONORIFIC_PATTERN.finditer(masked_text):
             person_name = match.group(1).strip()
-            if person_name and not (person_name.startswith("<") and person_name.endswith(">")):
+            if person_name and person_name.lower() not in non_name_words and not (person_name.startswith("<") and person_name.endswith(">")):
                 token = self._get_or_create_token("PERSON", person_name)
                 masked_text = re.sub(r"\b" + re.escape(person_name) + r"\b", token, masked_text)
 
         for match in self.PERSON_CONTEXT_PATTERN.finditer(masked_text):
             person_name = match.group(1).strip()
-            # Filter out non-names like "recent records"
-            if person_name and person_name[0].isupper() and not (person_name.startswith("<") and person_name.endswith(">")):
+            # Filter out non-names like "recent records" or "ID"
+            if person_name and person_name[0].isupper() and person_name.lower() not in non_name_words and not (person_name.startswith("<") and person_name.endswith(">")):
                 token = self._get_or_create_token("PERSON", person_name)
                 masked_text = re.sub(r"\b" + re.escape(person_name) + r"\b", token, masked_text)
+
+        # 5.5 Snapshot patient_master name-set matching (handles lone & lowercase first/last names, possessives)
+        try:
+            from app.snapshot import get_snapshot
+            snap = get_snapshot()
+            known_names = snap.known_names if snap is not None else set()
+        except Exception:
+            known_names = set()
+
+        if known_names:
+            # Match 1-3 consecutive word tokens (allowing apostrophes / 's possessives)
+            word_spans = list(re.finditer(r"\b([A-Za-z][A-Za-z']*?)(?:'s)?\b", masked_text))
+            # First try multi-word known name spans (e.g., "pooja kulkarni"), then single words
+            used_indices: set[int] = set()
+            i = 0
+            while i < len(word_spans):
+                m1 = word_spans[i]
+                w1 = m1.group(1).lower()
+                # Check if inside existing <...> placeholder
+                if m1.start() > 0 and masked_text[m1.start() - 1] == "<":
+                    i += 1
+                    continue
+                if i + 1 < len(word_spans) and masked_text[m1.end():word_spans[i + 1].start()].strip() == "":
+                    m2 = word_spans[i + 1]
+                    w2 = m2.group(1).lower()
+                    if w1 in known_names and w2 in known_names and w1 not in self.AMBIGUOUS_NAME_WORDS:
+                        raw_phrase = masked_text[m1.start():m2.end()]
+                        # Strip trailing 's possessive
+                        clean_phrase = re.sub(r"'s$", "", raw_phrase, flags=re.IGNORECASE)
+                        token = self._get_or_create_token("PERSON", clean_phrase)
+                        masked_text = re.sub(r"\b" + re.escape(clean_phrase) + r"(?:'s)?\b", token, masked_text)
+                        word_spans = list(re.finditer(r"\b([A-Za-z][A-Za-z']*?)(?:'s)?\b", masked_text))
+                        continue
+                if w1 in known_names:
+                    prefix_text = masked_text[:m1.start()]
+                    has_cue = bool(self.NAME_CUE_PREFIX.search(prefix_text))
+                    is_cap_mid = m1.start() > 0 and m1.group(1)[0].isupper()
+                    if w1 in self.AMBIGUOUS_NAME_WORDS and not (has_cue or is_cap_mid):
+                        i += 1
+                        continue
+                    clean_word = m1.group(1)
+                    token = self._get_or_create_token("PERSON", clean_word)
+                    masked_text = re.sub(r"\b" + re.escape(clean_word) + r"(?:'s)?\b", token, masked_text)
+                    word_spans = list(re.finditer(r"\b([A-Za-z][A-Za-z']*?)(?:'s)?\b", masked_text))
+                    continue
+                i += 1
 
         # 6. Location Patterns
         for match in self.LOCATION_PATTERN.finditer(masked_text):
@@ -197,6 +267,20 @@ class PIITokenizer:
             restored_text = restored_text.replace(token, raw_val)
 
         return restored_text
+
+    def detokenize_sql(self, sql: str) -> str:
+        """
+        Restores placeholders inside generated SQL while escaping single quotes (' -> '')
+        and stripping wildcard chars (% / _) from restored values to prevent SQL syntax/pattern injection.
+        """
+        if not sql or not isinstance(sql, str):
+            return sql
+        restored_sql = sql
+        sorted_tokens = sorted(self.token_to_val.items(), key=lambda x: len(x[0]), reverse=True)
+        for token, raw_val in sorted_tokens:
+            safe_val = raw_val.replace("%", "").replace("_", "").replace("'", "''")
+            restored_sql = restored_sql.replace(token, safe_val)
+        return restored_sql
 
     def tokenize_data(self, obj: Any) -> Any:
         """Recursively tokenize all string values in dictionaries, lists, or primitives."""

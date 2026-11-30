@@ -17,6 +17,7 @@ import asyncpg
 from app.config import settings
 
 logger = logging.getLogger("sql_chatbot.schema_discovery")
+_DB_SCHEMAS_SQL = ", ".join(f"'{s.strip()}'" for s in settings.db_schemas.split(",") if s.strip())
 
 TYPE_MAP = {
     "integer": "INTEGER",
@@ -70,7 +71,7 @@ async def _get_db_connection() -> tuple[asyncpg.Connection, bool]:
             user=settings.db_user,
             password=settings.db_password,
             database=settings.db_name,
-            timeout=8.0,
+            timeout=float(settings.query_timeout_seconds),
         )
         return conn, False
 
@@ -78,27 +79,37 @@ async def _get_db_connection() -> tuple[asyncpg.Connection, bool]:
 async def fetch_table_metadata(table_names: list[str]) -> dict[str, Any]:
     """
     On-Demand Schema Fetcher:
-    Queries PostgreSQL information_schema for ONLY the requested tables.
-    Retrieves:
-      - Column names, friendly types, nullability
-      - Primary keys
-      - Foreign keys
-      - Unique constraints
-    Merges with curated descriptions and allowed_values for those specific tables.
-    Never caches full schema in RAM.
+    Uses the startup pg_catalog snapshot when available (zero per-request information_schema queries),
+    falling back to PostgreSQL information_schema only if snapshot is not yet initialized.
     """
     if not table_names:
         return {}
 
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
     clean_names = list({t.split(".")[-1] for t in table_names if t != "value_catalogs"})
+    if snap is not None:
+        out: dict[str, Any] = {}
+        missing = []
+        for t in clean_names:
+            info = snap.tables.get(t) or snap.tables.get(t.lower())
+            if info:
+                tkey = info["table_name"] if info["schema"] == "public" else f"{info['schema']}.{info['table_name']}"
+                out[tkey] = info
+                out[info["table_name"]] = info
+            else:
+                missing.append(t)
+        if not missing:
+            return out
+
     conn, is_pooled = await _get_db_connection()
 
     try:
         # 1. Fetch columns for the requested tables
-        cols_query = """
+        cols_query = f"""
             SELECT table_schema, table_name, column_name, data_type, is_nullable, ordinal_position
             FROM information_schema.columns
-            WHERE table_schema IN ('public', 'dwc', 'rac')
+            WHERE table_schema IN ({_DB_SCHEMAS_SQL})
               AND table_name = ANY($1::text[])
             ORDER BY table_schema, table_name, ordinal_position;
         """
@@ -253,10 +264,10 @@ async def validate_tables_against_db(table_names: list[str]) -> list[str]:
     conn, is_pooled = await _get_db_connection()
 
     try:
-        rows = await conn.fetch("""
+        rows = await conn.fetch(f"""
             SELECT table_name
             FROM information_schema.tables
-            WHERE table_schema IN ('public', 'dwc', 'rac')
+            WHERE table_schema IN ({_DB_SCHEMAS_SQL})
               AND table_type = 'BASE TABLE'
               AND table_name = ANY($1::text[]);
         """, clean_names)
@@ -273,13 +284,24 @@ async def validate_tables_against_db(table_names: list[str]) -> list[str]:
 
 async def fetch_columns_for_tables(table_names: list[str]) -> dict[str, set[str]]:
     """
-    Fetches live column sets directly from PostgreSQL information_schema.columns
-    for ONLY the requested tables. Uses a short-lived connection so it is safe
-    from any thread/event-loop context (e.g. sql_guard).
+    Returns column sets for ONLY the requested tables.
+    Uses startup pg_catalog snapshot when available (zero DB queries).
     """
     if not table_names:
         return {}
     clean_names = list({t.split(".")[-1].lower() for t in table_names if t})
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    if snap is not None:
+        cols_map: dict[str, set[str]] = {}
+        for t in clean_names:
+            if t in snap.columns_by_table:
+                cols_map[t] = snap.columns_by_table[t]
+                info = snap.tables.get(t)
+                if info:
+                    cols_map[f"{info['schema']}.{t}"] = snap.columns_by_table[t]
+        if cols_map:
+            return cols_map
     conn = await asyncpg.connect(
         host=settings.db_host,
         port=settings.db_port,
@@ -289,10 +311,10 @@ async def fetch_columns_for_tables(table_names: list[str]) -> dict[str, set[str]
         timeout=8.0,
     )
     try:
-        rows = await conn.fetch("""
+        rows = await conn.fetch(f"""
             SELECT table_schema, table_name, column_name
             FROM information_schema.columns
-            WHERE table_schema IN ('public', 'dwc', 'rac')
+            WHERE table_schema IN ({_DB_SCHEMAS_SQL})
               AND table_name = ANY($1::text[]);
         """, clean_names)
         cols_map: dict[str, set[str]] = {}
@@ -309,14 +331,17 @@ async def fetch_columns_for_tables(table_names: list[str]) -> dict[str, set[str]
 
 async def fetch_fks_for_tables(table_names: list[str]) -> dict[tuple[str, str], set[tuple[str, str]]]:
     """
-    Fetches live Foreign Key constraints from PostgreSQL information_schema
-    for ONLY the requested tables, merged with any explicit curated relationships.
-    Returns {(src_table, src_col): {(dst_table, dst_col), ...}}.
+    Returns Foreign Key constraints for ONLY the requested tables.
+    Uses startup pg_catalog snapshot when available (zero DB queries).
     """
     if not table_names:
         return {}
     import re
     clean_names = list({t.split(".")[-1].lower() for t in table_names if t})
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    if snap is not None and snap.fks:
+        return {k: v for k, v in snap.fks.items() if k[0] in clean_names}
     conn = await asyncpg.connect(
         host=settings.db_host,
         port=settings.db_port,
@@ -327,7 +352,7 @@ async def fetch_fks_for_tables(table_names: list[str]) -> dict[tuple[str, str], 
     )
     fk_map: dict[tuple[str, str], set[tuple[str, str]]] = {}
     try:
-        rows = await conn.fetch("""
+        rows = await conn.fetch(f"""
             SELECT
                 tc.table_name AS src_table,
                 kcu.column_name AS src_column,
@@ -340,7 +365,7 @@ async def fetch_fks_for_tables(table_names: list[str]) -> dict[tuple[str, str], 
             JOIN information_schema.constraint_column_usage ccu
               ON ccu.constraint_name = tc.constraint_name
             WHERE tc.constraint_type = 'FOREIGN KEY'
-              AND tc.table_schema IN ('public', 'dwc', 'rac')
+              AND tc.table_schema IN ({_DB_SCHEMAS_SQL})
               AND tc.table_name = ANY($1::text[]);
         """, clean_names)
         for r in rows:
@@ -385,10 +410,10 @@ async def get_all_base_table_names() -> set[str]:
         timeout=8.0,
     )
     try:
-        rows = await conn.fetch("""
+        rows = await conn.fetch(f"""
             SELECT table_schema, table_name
             FROM information_schema.tables
-            WHERE table_schema IN ('public', 'dwc', 'rac')
+            WHERE table_schema IN ({_DB_SCHEMAS_SQL})
               AND table_type = 'BASE TABLE';
         """)
         names = set()

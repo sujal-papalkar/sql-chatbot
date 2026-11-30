@@ -54,3 +54,12 @@ class TTLCache:
 sql_cache = TTLCache(ttl=300, max_size=50)       # 5 min TTL for SQL generation
 query_cache = TTLCache(ttl=0, max_size=200)       # Disabled (0s TTL) so DB row updates reflect in real time
 nl_cache = TTLCache(ttl=300, max_size=50)         # 5 min TTL for NL responses
+routing_cache = TTLCache(ttl=300, max_size=200)   # 5 min TTL for table routing
+
+
+def invalidate_all_caches() -> None:
+    sql_cache.clear()
+    query_cache.clear()
+    nl_cache.clear()
+    routing_cache.clear()
+    logger.info("Cleared all in-memory caches after schema/snapshot update")

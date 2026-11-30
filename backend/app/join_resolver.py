@@ -26,53 +26,35 @@ METADATA_FK_COLUMNS = {
     "deleted_by", "physician_id", "user_id"
 }
 
-# Standard short aliases for prominent clinical tables
+# Minimal seed overrides for common core aliases; all other tables get algorithmic initials
 TABLE_ALIASES = {
     "patient_master": "pm",
-    "patient_contact_master": "pcm",
-    "patient_address_master": "pam",
-    "patient_email_contact_master": "pecm",
-    "patient_assigned_physician_master": "papm",
-    "comorbidity_master": "cm",
-    "dwc_baseline_comorbidities": "dbc",
-    "dwc.dwc_baseline_comorbidities": "dbc",
-    "disease_master": "dm",
-    "disease_type_master": "dtm",
-    "dwc_baseline_allopathy_diagnosis": "dabd",
-    "dwc.dwc_baseline_allopathy_diagnosis": "dabd",
-    "dwc_baseline_ayurvedic_diagnosis": "dayd",
-    "dwc.dwc_baseline_ayurvedic_diagnosis": "dayd",
-    "dwc_baseline_chemo_radiation": "dbcr",
-    "dwc.dwc_baseline_chemo_radiation": "dbcr",
-    "dwc_baseline_current_medication": "dbcm",
-    "dwc.dwc_baseline_current_medication": "dbcm",
-    "medicine_generic_master": "mgm",
-    "medicine_brand_master": "mbm",
-    "user_master": "um",
-    "clinic_master": "clm",
-    "dwc_visit_header": "dvh",
-    "dwc_visit_allopathy_diagnosis": "dvad",
-    "dwc_visit_ayurvedic_diagnosis": "dvayd",
-    "dwc_visit_comorbidity": "dvc",
-    "dwc_visit_symptom": "dvs",
-    "dwc_visit_medical_event": "dvme",
-    "dwc_visit_clinical_response": "dvcr",
-    "rac_visit_master": "rvm",
-    "rac_visit_allopathy_diagnosis": "rvad",
-    "rac_visit_ayurvedic_diagnosis": "rvayd",
-    "rac_visit_comorbidities": "rvc",
-    "rac_visit_present_complaints": "rvpc",
-    "rac_visit_clinical_response": "rvcr",
-    "rac_baseline_allopathy_diagnosis": "rbad",
-    "rac_baseline_ayurvedic_diagnosis": "rbayd",
-    "rac_baseline_comorbidities": "rbc",
-    "disease_type_master": "dtm",
-    "disease_group_master": "dgrp",
-    "disease_subtype_master": "dsm",
-    "disease_stage_master": "dstm",
-    "disease_grading_master": "dgm",
-    "disease_complication_master": "dcm",
 }
+
+
+def _make_alias(table_name: str, used: set[str]) -> str:
+    """Generate a short, collision-free SQL alias from table name word initials."""
+    base = table_name.split(".")[-1]
+    if base in TABLE_ALIASES and TABLE_ALIASES[base] not in used:
+        alias = TABLE_ALIASES[base]
+        used.add(alias)
+        return alias
+    words = [w for w in base.split("_") if w]
+    alias = "".join(w[0] for w in words) or "t"
+    if alias not in used:
+        used.add(alias)
+        return alias
+    for i in range(2, len(words) + 1):
+        candidate = "".join(w[0] for w in words[:i]) + words[-1][1:2]
+        if candidate not in used:
+            used.add(candidate)
+            return candidate
+    for n in range(2, 999):
+        candidate = f"{alias}{n}"
+        if candidate not in used:
+            used.add(candidate)
+            return candidate
+    return alias
 
 
 @dataclass(frozen=True)
@@ -254,22 +236,12 @@ def resolve_joins(
     join_instructions = []
     join_sql_clauses = []
     assigned_aliases: dict[str, str] = {}
-    used_aliases: set[str] = set(TABLE_ALIASES.values())
-    auto_idx = 1
+    used_aliases: set[str] = set()
 
     def _get_unique_alias(tbl: str) -> str:
-        nonlocal auto_idx
         if tbl in assigned_aliases:
             return assigned_aliases[tbl]
-        if tbl in TABLE_ALIASES:
-            assigned_aliases[tbl] = TABLE_ALIASES[tbl]
-            return assigned_aliases[tbl]
-        # Auto-generate unique alias (t1, t2, ...) so tables never collide
-        while f"t{auto_idx}" in used_aliases:
-            auto_idx += 1
-        alias = f"t{auto_idx}"
-        auto_idx += 1
-        used_aliases.add(alias)
+        alias = _make_alias(tbl, used_aliases)
         assigned_aliases[tbl] = alias
         return alias
 

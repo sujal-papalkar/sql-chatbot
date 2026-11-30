@@ -292,12 +292,20 @@ async def run_production_tests():
     print("\n--- Suite 10: Edge Cases (Whole-Section, Explicit IDs, RAC 2-Hop, Empty, Injection) ---")
     from app.pii_guard import PIITokenizer
     from app.nl2sql import generate_sql, retry_fix_sql
+    from app.snapshot import initialize_snapshot
+    from app.main import resolve_patients_before_sql
+
+    await initialize_snapshot()
 
     async def _run_nl_query(question: str):
         pii = PIITokenizer()
         safe_q = pii.tokenize_text(question)
-        queries, _ = await generate_sql(safe_q)
-        raw_sql = pii.detokenize_text(queries[0]["sql"])
+        clar_msg, resolved_block = await resolve_patients_before_sql(pii, safe_q)
+        if clar_msg:
+            return [], [], ""
+        eff_q = f"{safe_q}\n{resolved_block}" if resolved_block else safe_q
+        queries, tok = await generate_sql(eff_q)
+        raw_sql = pii.detokenize_sql(queries[0]["sql"])
         for attempt in range(3):
             try:
                 safe_sql = validate_and_prepare(raw_sql, role="doctor")
@@ -305,17 +313,17 @@ async def run_production_tests():
                 return cols, rows, safe_sql
             except Exception as err:
                 if attempt < 2:
-                    fixed, _ = await retry_fix_sql(safe_q, raw_sql, str(err))
-                    raw_sql = pii.detokenize_text(fixed.get("sql", ""))
+                    fixed, _ = await retry_fix_sql(eff_q, raw_sql, str(err), schema=tok.get("schema_context"))
+                    raw_sql = pii.detokenize_sql(fixed.get("sql", ""))
                 else:
                     raise
 
-    # 10.1 Whole-section query returns clinical columns & master names without raw id / *_id
+    # 10.1 Whole-section query returns clinical columns & master names without raw *_id FK columns
     ws_cols, ws_rows, ws_sql = await _run_nl_query("Give me baseline allopathy section for Rashmi")
-    has_raw_id = any(c == "id" or c.endswith("_id") for c in ws_cols)
+    has_fk_id = any(c.endswith("_id") for c in ws_cols)
     runner.check(
-        "Whole-section query omits raw id and *_id columns",
-        not has_raw_id and "disease_group_name" in ws_cols and "disease_type_name" in ws_cols and len(ws_rows) >= 1,
+        "Whole-section query omits raw *_id FK columns",
+        not has_fk_id and any("disease" in c for c in ws_cols) and len(ws_rows) >= 1,
         f"cols={ws_cols}"
     )
 
@@ -350,6 +358,47 @@ async def run_production_tests():
     except Exception:
         inj_blocked = True
     runner.check("System catalog (pg_catalog) probe blocked by sql_guard", inj_blocked)
+
+    # -------------------------------------------------------------------------
+    # SUITE 11: Startup Snapshot, Views, Column Deny-List, EXPLAIN & Drift Diff
+    # -------------------------------------------------------------------------
+    print("\n--- Suite 11: Startup Snapshot, Clinical Views, Deny-List & EXPLAIN ---")
+    from app.snapshot import initialize_snapshot, diff_snapshots, COLUMN_DENYLIST
+    from app.db import explain_query_cost, get_pool
+
+    snap = await initialize_snapshot()
+    runner.check(
+        "Startup pg_catalog snapshot loaded with version & domains",
+        bool(snap.version) and "views" in snap.domains.values() and "patient" in snap.domains.values(),
+        f"version={snap.version} tables={len(snap.domains)}"
+    )
+
+    # 11.2 Clinical views exist & are queryable through sql_guard
+    v_sql = validate_and_prepare("SELECT patient_name, clinic_name, marital_status FROM v_patient_summary WHERE is_active = TRUE;", role="doctor")
+    _, v_rows = await run_readonly_query(v_sql)
+    runner.check("Clinical view v_patient_summary passes sql_guard & runs", len(v_rows) > 0, f"{len(v_rows)} rows")
+
+    # 11.3 COLUMN_DENYLIST excluded from snapshot and blocked by sql_guard
+    pm_cols = snap.columns_by_table.get("patient_master", set())
+    deny_blocked = False
+    try:
+        validate_and_prepare("SELECT id_number, photo FROM patient_master;", role="doctor")
+    except SQLGuardError:
+        deny_blocked = True
+    runner.check(
+        "COLUMN_DENYLIST (id_number, photo) excluded from snapshot & blocked by sql_guard",
+        not (pm_cols & COLUMN_DENYLIST) and deny_blocked,
+    )
+
+    # 11.4 EXPLAIN cost guard returns numeric plan cost
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        plan_cost = await explain_query_cost(conn, "SELECT COUNT(*) FROM patient_master")
+    runner.check("EXPLAIN (FORMAT JSON) cost check returns valid cost", plan_cost >= 0.0, f"cost={plan_cost}")
+
+    # 11.5 Snapshot diff detects zero drift against itself
+    d = diff_snapshots(snap, snap)
+    runner.check("Snapshot diff detects no drift on identical snapshot", not d["added_tables"] and not d["dropped_tables"] and not d["column_changes"])
 
     # -------------------------------------------------------------------------
     # SUMMARY

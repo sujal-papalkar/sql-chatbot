@@ -26,6 +26,7 @@ from app.schema_discovery import (
     _get_curated_context,
 )
 from app.join_resolver import resolve_joins
+from app.sql_guard import SYSTEM_SECURITY_TABLES
 
 logger = logging.getLogger("sql_chatbot.schema")
 
@@ -44,7 +45,7 @@ async def _get_db_connection() -> tuple[asyncpg.Connection, bool]:
             user=settings.db_user,
             password=settings.db_password,
             database=settings.db_name,
-            timeout=8.0,
+            timeout=float(settings.query_timeout_seconds),
         )
         return conn, False
 
@@ -58,7 +59,11 @@ def load_schema() -> dict[str, Any]:
 
 
 def allowed_tables() -> set[str]:
-    """Returns only the curated allowed table names (base + schema-qualified) from allowed_tables_file."""
+    """Returns allowed table/view names from startup snapshot or curated allowed_tables_file."""
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    if snap is not None and snap.allowed_names:
+        return snap.allowed_names
     schema = load_schema()
     names: set[str] = set()
     for k, v in schema.items():
@@ -70,27 +75,37 @@ def allowed_tables() -> set[str]:
     return names
 
 
+def has_is_active(info: dict) -> bool:
+    """Returns True if this table has an is_active column."""
+    return any(c.get("name") == "is_active" for c in info.get("columns", []))
+
+
 def has_soft_delete(info: dict) -> bool:
-    """Returns True only if this table actually has a deleted_at column."""
-    return any(c.get("name") == "deleted_at" for c in info.get("columns", []))
+    """Backward-compatible alias checking for is_active."""
+    return has_is_active(info)
 
 
 def table_to_prompt_block(table: str, info: dict) -> str:
     """Formats a single table's metadata into a compact LLM prompt block."""
     col_strs = []
     for c in info.get("columns", []):
+        cname_l = c["name"].lower()
+        if cname_l in ("id_number", "photo") or any(s in cname_l for s in ("password", "token", "secret", "salt", "otp")):
+            continue
         extras = []
         if c.get("pk"):
             extras.append("PK")
         if c.get("fk"):
             extras.append("FK")
+        if c.get("array"):
+            extras.append("array")
         if c.get("allowed_values"):
             extras.append("values:" + "/".join(str(v) for v in c["allowed_values"]))
         extra_str = f"|{'|'.join(extras)}" if extras else ""
         col_strs.append(f"{c['name']}({c['type']}{extra_str})")
     cols = ", ".join(col_strs)
-    soft = " [soft-delete: YES — add deleted_at IS NULL]" if has_soft_delete(info) else " [soft-delete: NO]"
-    block = f"- {table}{soft}: {info.get('description', '')}\n  columns: {cols}"
+    active_tag = " [active-flag: is_active]" if has_is_active(info) else (" [view: active records only — do NOT add is_active]" if table.startswith("v_") else "")
+    block = f"- {table}{active_tag}: {info.get('description', '')}\n  columns: {cols}"
     if info.get("relationships"):
         rels = "; ".join(info["relationships"])
         block += f"\n  relationships: {rels}"
@@ -110,16 +125,38 @@ def table_to_prompt_block(table: str, info: dict) -> str:
 # ---------------------------------------------------------------------------
 async def query_db_synonyms(words: set[str]) -> list[tuple[str, int]]:
     """
-    Queries PostgreSQL public.chatbot_schema_synonyms for keyword matches.
-    Supports both exact matching and close fuzzy matching for typos.
-    Returns list of (target_table, weight).
+    Matches query words (excluding stopwords) against snapshot synonyms (in-memory)
+    or PostgreSQL public.chatbot_schema_synonyms, with fuzzy typo fallback.
     """
     if not words:
         return []
 
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    known_names = snap.known_names if snap is not None else set()
+
+    filtered_words = [w for w in words if w not in _ROUTER_STOPWORDS and w not in known_names]
+    if not filtered_words:
+        return []
+    if snap is not None and snap.synonyms:
+        results: list[tuple[str, int]] = []
+        matched_kws: set[str] = set()
+        for w in filtered_words:
+            if w in snap.synonyms:
+                results.extend(snap.synonyms[w])
+                matched_kws.add(w)
+        unmatched = [w for w in filtered_words if w not in matched_kws and len(w) >= 4]
+        if unmatched:
+            all_keywords = list(snap.synonyms.keys())
+            for u in unmatched:
+                close = difflib.get_close_matches(u, all_keywords, n=1, cutoff=getattr(settings, "fuzzy_cutoff_synonym", 0.76))
+                if close:
+                    results.extend(snap.synonyms[close[0]])
+        return results
+
     conn, is_pooled = await _get_db_connection()
     try:
-        word_list = list(words)
+        word_list = filtered_words
         rows = await conn.fetch("""
             SELECT keyword, target_table, weight
             FROM public.chatbot_schema_synonyms
@@ -140,7 +177,7 @@ async def query_db_synonyms(words: set[str]) -> list[tuple[str, int]]:
 
             all_keywords = list(kw_map.keys())
             for u in unmatched:
-                close = difflib.get_close_matches(u, all_keywords, n=1, cutoff=0.76)
+                close = difflib.get_close_matches(u, all_keywords, n=1, cutoff=getattr(settings, "fuzzy_cutoff_synonym", 0.76))
                 if close:
                     results.extend(kw_map[close[0]])
 
@@ -162,17 +199,27 @@ async def query_db_synonyms(words: set[str]) -> list[tuple[str, int]]:
 # ---------------------------------------------------------------------------
 async def query_master_values_dynamic(phrases: list[str]) -> list[str]:
     """
-    Queries original PostgreSQL master tables dynamically for medicines,
-    diseases, comorbidities, and cities.
-    Never caches values in RAM; queries live tables on demand.
+    Matches 1-3 word phrases against snapshot in-memory master-table term index
+    (avoiding per-request ILIKE '%x%' scans), falling back to live DB if snapshot is uninitialized.
     """
     if not phrases:
         return []
 
-    conn, is_pooled = await _get_db_connection()
-    patterns = [f"%{p}%" for p in phrases if len(p) >= 3]
-    if not patterns:
+    clean_phrases = [p.lower().strip() for p in phrases if len(p.strip()) >= 3][:24]
+    if not clean_phrases:
         return []
+
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    if snap is not None and snap.master_terms:
+        hits: list[str] = []
+        for tbl_target, terms in snap.master_terms.items():
+            if any(p in term for p in clean_phrases for term in terms):
+                hits.append(tbl_target)
+        return hits
+
+    conn, is_pooled = await _get_db_connection()
+    patterns = [f"%{p}%" for p in clean_phrases]
 
     try:
         query = """
@@ -222,7 +269,7 @@ async def route_tables_keyword_async(
     question: str,
     schema: dict = None,
     min_score: int | None = None,
-    max_tables: int = 12,
+    max_tables: int = 6,
 ) -> tuple[list[str], bool, dict[str, int]]:
     """
     Asynchronous table router driven by PostgreSQL:
@@ -238,10 +285,29 @@ async def route_tables_keyword_async(
     if VAGUE_DATA_PATTERN.match(question.strip()):
         return [], False, {}
 
-    q_words = set(re.findall(r'[a-z0-9]+', question.lower()))
+    from app.cache import routing_cache
+    has_resolved = "RESOLVED PATIENTS:" in question
+    norm_key = f"route:{min_score}:{max_tables}:{has_resolved}:{' '.join(question.lower().split())}"
+    cached_route = routing_cache.get(norm_key)
+    if cached_route is not None:
+        return cached_route
+
+    # Strip <PLACEHOLDER_1> tags so placeholder names (e.g. PERSON) never trigger synonym/fuzzy routing
+    q_for_routing = re.sub(r"<[A-Z_]+_\d+>", " ", question)
+    q_words = set(re.findall(r'[a-z0-9]+', q_for_routing.lower()))
     q_stems = {w.rstrip('s') for w in q_words if len(w) > 2} | q_words
 
     scores: dict[str, int] = {}
+
+    # Placeholder-type routing boosts (preserving PII privacy while routing the right table)
+    if "<LOCATION_" in question:
+        scores["patient_address_master"] = scores.get("patient_address_master", 0) + 5
+    if "<PHONE_" in question:
+        scores["patient_contact_master"] = scores.get("patient_contact_master", 0) + 5
+    if "<EMAIL_" in question:
+        scores["patient_email_contact_master"] = scores.get("patient_email_contact_master", 0) + 5
+    if "<PERSON_" in question or "<REG_ID_" in question:
+        scores["patient_master"] = scores.get("patient_master", 0) + 5
 
     # 1. Database-driven synonyms match
     synonym_hits = await query_db_synonyms(q_stems)
@@ -264,15 +330,20 @@ async def route_tables_keyword_async(
     # 3. Direct table name & live column name matching (deduplicated by base_name)
     curated = _get_curated_context()
     target_table_names = {k.split(".")[-1] for k in curated.keys() if k != "value_catalogs" and isinstance(curated[k], dict)}
+    from app.snapshot import get_snapshot
+    snap_r = get_snapshot()
+    if snap_r is not None:
+        target_table_names |= {vn for vn in snap_r.tables if vn.startswith("v_")}
 
     # Fetch column names dynamically from PostgreSQL information_schema for active tables
     cols_by_tbl: dict[str, set[str]] = {}
     conn_c, is_pooled_c = await _get_db_connection()
+    _schemas_in_clause = ", ".join(f"'{s.strip()}'" for s in settings.db_schemas.split(",") if s.strip())
     try:
-        col_rows = await conn_c.fetch("""
+        col_rows = await conn_c.fetch(f"""
             SELECT table_name, column_name
             FROM information_schema.columns
-            WHERE table_schema IN ('public', 'dwc', 'rac')
+            WHERE table_schema IN ({_schemas_in_clause})
               AND table_name = ANY($1::text[]);
         """, list(target_table_names))
         for cr in col_rows:
@@ -293,20 +364,24 @@ async def route_tables_keyword_async(
         else:
             await conn_c.close()
 
-    # Detect explicit section preferences in the question (e.g. "rac", "visit", "baseline", "dwc")
+    # Detect explicit section/domain preferences in the question (domain-first boost)
     wants_rac = "rac" in q_words
     wants_dwc = "dwc" in q_words
     wants_visit = "visit" in q_stems
     wants_baseline = "baseline" in q_stems
+    wants_summary_view = bool(q_words & {"summary", "overview", "profile"})
 
     for base_name in target_table_names:
         tbl_words = set(re.findall(r'[a-z0-9]+', base_name.lower()))
         tbl_stems = {w.rstrip('s') for w in tbl_words} | tbl_words
+        # Do not let gender words ("female", "male") boost sexual-history tables unless "sexual" is asked
+        if "sexual" in base_name and "sexual" not in q_words:
+            tbl_stems -= {"female", "male"}
         matches_name = q_stems & tbl_stems
         if not matches_name and tbl_stems:
             for w in q_stems:
                 if len(w) >= 4 and w not in _ROUTER_STOPWORDS:
-                    close = difflib.get_close_matches(w, tbl_stems, n=1, cutoff=0.78)
+                    close = difflib.get_close_matches(w, tbl_stems, n=1, cutoff=getattr(settings, "fuzzy_cutoff_table", 0.78))
                     if close:
                         matches_name.add(close[0])
                         break
@@ -331,15 +406,67 @@ async def route_tables_keyword_async(
                 scores[base_name] += 2
             if wants_baseline and "_baseline_" in base_name:
                 scores[base_name] += 2
+            if wants_summary_view and base_name.startswith("v_"):
+                scores[base_name] += 3
+            if base_name == "v_diagnosis_all" and ({"diagnosis", "diagnosed", "allopathy", "ayurvedic"} & q_words):
+                scores[base_name] += 4
 
-    # Filter tables with score >= min_score
+    # Filter tables with score >= min_score (deterministic tie-breaking by table name)
     passed = [(tbl, s) for tbl, s in scores.items() if s >= min_score]
-    passed.sort(key=lambda x: -x[1])
+    passed.sort(key=lambda x: (-x[1], x[0]))
+
+    # Score-margin filter: drop weak tail tables far below top score while preserving cross-table matches
+    if passed:
+        top_score = passed[0][1]
+        margin_floor = max(min_score, int(top_score * 0.2))
+        passed = [(tbl, s) for tbl, s in passed if s >= margin_floor]
 
     kept_tables = [tbl for tbl, _ in passed[:max_tables]]
+
+    # General pipeline rule 1: "list all / available <master>" (without asking about patients) -> prefer *_master tables over v_* views
+    wants_master_catalog = bool(
+        re.search(r'\b(list\s+all|all\s+available|available)\b', question, re.IGNORECASE)
+        and not ({"patient", "patients", "rugna", "rogi"} & q_words)
+    )
+    if wants_master_catalog:
+        master_hits = [tbl for tbl, _ in passed if tbl.endswith("_master")]
+        if master_hits:
+            kept_tables = (master_hits + [t for t in kept_tables if not t.startswith("v_") and t not in master_hits])[:max_tables]
+    else:
+        # General pipeline rule 2: concept-view consolidation (prefer v_* views over raw dwc/rac tables they unify)
+        # view_covers is derived from pg_depend at snapshot build time (snap.view_covers), falling back to a
+        # small static seed only if the snapshot is not yet available.
+        from app.snapshot import get_snapshot as _get_snap_vc
+        _snap_vc = _get_snap_vc()
+        if _snap_vc is not None and _snap_vc.view_covers:
+            view_covers = _snap_vc.view_covers
+        else:
+            # Fallback static seed — used only before snapshot is initialized
+            view_covers = {
+                "v_diagnosis_all": ("_allopathy_diagnosis", "_ayurvedic_diagnosis"),
+                "v_comorbidity_all": ("_comorbidities", "_comorbidity"),
+                "v_medication_all": ("_current_medication", "_current_medicines"),
+                "v_visit_all": ("dwc_visit_header", "rac_visit_master"),
+                "v_latest_visit": ("dwc_visit_header", "rac_visit_master"),
+            }
+        explicit_scope = wants_baseline or wants_visit or wants_rac or wants_dwc
+        for vname, suffixes in view_covers.items():
+            if scores.get(vname, 0) >= min_score and (vname in ("v_visit_all", "v_latest_visit") or not explicit_scope):
+                kept_tables = [vname] + [
+                    t for t in kept_tables
+                    if t != vname
+                    and not (
+                        any(s in t for s in suffixes)
+                        and t not in ("dwc_visit_header", "rac_visit_master")
+                    )
+                ]
+                kept_tables = kept_tables[:max_tables]
+
     is_sure = len(kept_tables) > 0
 
-    return kept_tables, is_sure, scores
+    result = (kept_tables, is_sure, scores)
+    routing_cache.set(norm_key, result)
+    return result
 
 
 def route_tables_keyword(
@@ -399,7 +526,7 @@ async def pick_tables_via_llm_fallback(question: str) -> list[str]:
     if VAGUE_DATA_PATTERN.match(question.strip()):
         return []
 
-    descriptions = await get_broader_table_descriptions(question=question, max_candidates=40)
+    descriptions = await get_broader_table_descriptions(question=question, max_candidates=getattr(settings, "llm_fallback_candidates", 40))
     catalog_lines = [f"- {t}: {d}" for t, d in descriptions]
     catalog_text = "\n".join(catalog_lines)
 
@@ -457,7 +584,7 @@ async def get_routed_schema_prompt_with_meta(question: str) -> tuple[str, str]:
     picked_tables, is_sure, scores = await route_tables_keyword_async(
         question,
         min_score=getattr(settings, "min_score", 3),
-        max_tables=12,
+        max_tables=getattr(settings, "max_route_tables", 6),
     )
 
     if is_sure:
@@ -471,8 +598,25 @@ async def get_routed_schema_prompt_with_meta(question: str) -> tuple[str, str]:
     if not picked:
         raise NoClearTableError("No clear table found for query by router or validated LLM fallback")
 
-    # Fetch live metadata for picked tables + core bridge tables so resolve_joins uses live PostgreSQL FKs
-    bridge_candidates = list(picked | {"patient_master", "rac_visit_master", "dwc_visit_header"})
+    # Fetch live metadata for picked tables + dynamically detected hub tables from snapshot FKs
+    # Hub tables are those with the highest FK in-degree (most other tables reference them).
+    from app.snapshot import get_snapshot as _get_snap_sc
+    snap_p = _get_snap_sc()
+
+    # Determine high-degree hub tables dynamically from snapshot fks instead of hardcoding names
+    _dynamic_hubs: set[str] = set()
+    if snap_p is not None and snap_p.fks:
+        in_degree: dict[str, int] = {}
+        for _, dsts in snap_p.fks.items():
+            for dst_t, _ in dsts:
+                in_degree[dst_t] = in_degree.get(dst_t, 0) + 1
+        # Include top-3 high in-degree allowed tables as bridge candidates
+        _dynamic_hubs = {
+            t for t, d in sorted(in_degree.items(), key=lambda x: -x[1])[:3]
+            if t in (snap_p.allowed_names or set())
+        }
+
+    bridge_candidates = list(picked | _dynamic_hubs)
     live_meta = await fetch_table_metadata(bridge_candidates)
     # Merge with curated context for any extra domain relationships
     merged_meta = dict(_get_curated_context())
@@ -480,25 +624,59 @@ async def get_routed_schema_prompt_with_meta(question: str) -> tuple[str, str]:
 
     final_tables, join_instructions, _ = resolve_joins(picked, merged_meta)
 
+    # Generic 1-hop FK lookup-master expansion from snapshot FKs (works for all clinical tables)
+    expanded_masters: list[str] = []
+    _system_excluded = SYSTEM_SECURITY_TABLES  # from sql_guard — avoids hardcoding names here
+    if snap_p is not None and snap_p.fks:
+        for t in list(picked_tables[:2]):
+            base = t.split(".")[-1]
+            for (src_t, _), dsts in snap_p.fks.items():
+                if src_t == base:
+                    for dst_t, _ in dsts:
+                        if (dst_t.endswith("_master")
+                                and dst_t in snap_p.allowed_names
+                                and dst_t not in _system_excluded
+                                and dst_t not in expanded_masters):
+                            expanded_masters.append(dst_t)
+        final_tables |= set(expanded_masters)
+
     # Fetch any newly added bridge/target tables that weren't in the initial fetch
     missing_tables = [t for t in final_tables if t.split(".")[-1] not in live_meta and t not in live_meta]
     if missing_tables:
         live_meta.update(await fetch_table_metadata(missing_tables))
 
-    # Format schema blocks
+    # Format schema blocks in priority order (patient_master + v_* concept views + top routed table + expanded masters)
+    # so the schema_prompt_max_chars cap never drops patient_master, primary concept views, or lookup masters.
+    _prompt_max_chars = getattr(settings, "schema_prompt_max_chars", 8000)
+    concept_first = [t for t in picked_tables if t.startswith("v_")]
+    priority_order = ["patient_master"] + concept_first + list(picked_tables[:1]) + expanded_masters + list(picked_tables[1:]) + sorted(final_tables)
     blocks = []
     seen = set()
-    for t in final_tables:
+    total_chars = 0
+    for t in priority_order:
+        if t not in final_tables and t.split(".")[-1] not in {x.split(".")[-1] for x in final_tables}:
+            continue
         base_t = t.split(".")[-1]
         if base_t in seen:
             continue
         seen.add(base_t)
         info = live_meta.get(t) or live_meta.get(base_t)
         if info:
-            blocks.append(table_to_prompt_block(base_t, info))
+            blk = table_to_prompt_block(base_t, info)
+            if total_chars + len(blk) > _prompt_max_chars and blocks:
+                break
+            blocks.append(blk)
+            total_chars += len(blk)
 
     if join_instructions:
-        join_header = "EXPLICIT JOIN CONDITIONS (Use these exact foreign key relationships):\n" + "\n".join(f"• {ji}" for ji in join_instructions)
+        # Filter out FK join conditions using metadata FK columns (clinic_id, hospital_id, etc.)
+        # to avoid suggesting infrastructural columns as the primary join path
+        from app.join_resolver import METADATA_FK_COLUMNS
+        filtered_joins = [
+            ji for ji in join_instructions
+            if not any(mfk in ji for mfk in METADATA_FK_COLUMNS if "transfer" in mfk or "from_clinic" in mfk)
+        ]
+        join_header = "EXPLICIT JOIN CONDITIONS (Use these exact foreign key relationships):\n" + "\n".join(f"• {ji}" for ji in filtered_joins)
         return f"{join_header}\n\n" + "\n".join(blocks), routing_method
 
     return "\n".join(blocks), routing_method

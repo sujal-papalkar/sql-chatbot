@@ -29,9 +29,22 @@ logging.basicConfig(level=logging.INFO)
 audit_logger = logging.getLogger("sql_chatbot.audit")
 
 # ---------------------------------------------------------------------------
-# Per-user last-result store for PDF/Excel export of previous query data
+# Per-user last-result store & sliding-window rate limiter
 # ---------------------------------------------------------------------------
 _last_results_by_user: dict[str, dict] = {}
+_rate_limit_buckets: dict[str, list[float]] = {}
+
+
+def _check_rate_limit(user_id: str) -> None:
+    limit = getattr(settings, "rate_limit_per_minute", 30)
+    if limit <= 0:
+        return
+    now = time.time()
+    bucket = [ts for ts in _rate_limit_buckets.get(user_id, []) if now - ts < 60.0]
+    if len(bucket) >= limit:
+        raise HTTPException(429, f"Rate limit exceeded ({limit} requests/minute). Please wait a moment.")
+    bucket.append(now)
+    _rate_limit_buckets[user_id] = bucket
 
 
 @asynccontextmanager
@@ -44,6 +57,12 @@ async def lifespan(app: FastAPI):
         await init_synonyms_table()
     except Exception as e:
         audit_logger.warning("Synonyms table verification failed: %s", e)
+    # Build versioned pg_catalog snapshot once at startup (columns, PKs, FKs, views, synonyms, master terms)
+    try:
+        from app.snapshot import initialize_snapshot
+        await initialize_snapshot()
+    except Exception as e:
+        audit_logger.warning("Startup schema snapshot initialization failed: %s", e)
     yield
     await close_pool()
 
@@ -81,6 +100,16 @@ class ChatResponse(BaseModel):
     answer: str
     follow_up_question: str
     file_download_url: str | None = None
+    data_as_of: str | None = None
+    truncated: bool = False
+    snapshot_version: str | None = None
+
+
+class FeedbackRequest(BaseModel):
+    question: str
+    rating: str  # "up" | "down"
+    comment: str | None = None
+    sql: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -144,15 +173,31 @@ def _is_count_result(tables: list) -> bool:
 
 @app.get("/health")
 async def health():
-    return {"status": "ok"}
+    from app.snapshot import get_snapshot
+    from app.token_tracker import get_system_metrics
+    snap = get_snapshot()
+    return {
+        "status": "ok",
+        "env": settings.app_env,
+        "snapshot_version": snap.version if snap else None,
+        "tables_loaded": len(snap.domains) if snap else 0,
+        "metrics": get_system_metrics(),
+    }
 
 
 @app.post("/api/schema/refresh")
 async def refresh_schema_endpoint(user: CurrentUser = Depends(require_super_admin)):
-    """Refreshes PostgreSQL schema metadata and database synonyms."""
+    """Refreshes PostgreSQL schema metadata, startup snapshot, and database synonyms."""
     from init_synonyms import init_synonyms_table
+    from app.snapshot import refresh_snapshot_if_needed
     await init_synonyms_table()
-    return {"status": "success", "message": "Database synonyms and schema metadata verified from PostgreSQL"}
+    snap = await refresh_snapshot_if_needed()
+    return {
+        "status": "success",
+        "version": snap.version,
+        "tables": len(snap.domains),
+        "message": "Database synonyms and schema snapshot refreshed from PostgreSQL",
+    }
 
 
 @app.get("/api/monitoring/metrics")
@@ -162,8 +207,90 @@ async def monitoring_metrics_endpoint(user: CurrentUser = Depends(require_super_
     return get_system_metrics()
 
 
+async def resolve_patients_before_sql(pii: PIITokenizer, safe_question: str) -> tuple[str | None, str | None]:
+    """
+    Resolves <PERSON_n> and <REG_ID_n> placeholders present in the CURRENT safe_question
+    against patient_master (is_active = TRUE) before SQL generation.
+    """
+    import difflib
+    targets = [
+        (tok, val)
+        for tok, val in pii.token_to_val.items()
+        if tok in safe_question and (tok.startswith("<PERSON_") or tok.startswith("<REG_ID_"))
+    ]
+    if not targets:
+        return None, None
+
+    # Skip disambiguation if the user explicitly asks about multiple patients ("patients named ...")
+    if re.search(r"\bpatients\s+named\b", safe_question, re.IGNORECASE):
+        return None, None
+
+    pool = await get_pool()
+    resolved_items: list[str] = []
+    async with pool.acquire() as conn:
+        for tok, raw_val in targets:
+            val = raw_val.strip()
+            if tok.startswith("<REG_ID_"):
+                rows = await conn.fetch(
+                    """
+                    SELECT pm.id, pm.rcc_no, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS full_name,
+                           COALESCE(pam.city, '') AS city
+                    FROM public.patient_master pm
+                    LEFT JOIN public.patient_address_master pam ON pam.patient_id = pm.id AND pam.is_primary = TRUE
+                    WHERE pm.is_active = TRUE AND pm.rcc_no ILIKE $1
+                    ORDER BY pm.id;
+                    """,
+                    val,
+                )
+            else:
+                pat = f"%{val}%"
+                rows = await conn.fetch(
+                    """
+                    SELECT DISTINCT pm.id, pm.rcc_no, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS full_name,
+                           COALESCE(pam.city, '') AS city
+                    FROM public.patient_master pm
+                    LEFT JOIN public.patient_address_master pam ON pam.patient_id = pm.id AND pam.is_primary = TRUE
+                    WHERE pm.is_active = TRUE
+                      AND (
+                        CONCAT_WS(' ', pm.first_name, pm.last_name) ILIKE $1
+                        OR CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) ILIKE $1
+                        OR pm.first_name ILIKE $1
+                        OR pm.last_name ILIKE $1
+                      )
+                    ORDER BY pm.id;
+                    """,
+                    pat,
+                )
+
+            if len(rows) == 0:
+                all_pts = await conn.fetch(
+                    "SELECT rcc_no, CONCAT_WS(' ', first_name, last_name) AS full_name FROM public.patient_master WHERE is_active = TRUE;"
+                )
+                name_map = {r["full_name"].lower(): f"{r['full_name']} ({r['rcc_no']})" for r in all_pts if r["full_name"]}
+                close = difflib.get_close_matches(val.lower(), list(name_map.keys()), n=3, cutoff=0.45)
+                if close:
+                    opts = ", ".join(name_map[c] for c in close)
+                    return f"No active patient matched that name. Did you mean: {opts}?", None
+                return "No active patient matched that name or registration number. Please check the spelling or provide the RCC number.", None
+
+            if len(rows) > 1:
+                opts = "\n".join(
+                    f"- {r['rcc_no']}: {r['full_name']}" + (f" ({r['city']})" if r["city"] else "")
+                    for r in rows[:8]
+                )
+                return f"Multiple active patients match. Which patient do you mean?\n{opts}", None
+
+            r = rows[0]
+            resolved_items.append(f"{r['rcc_no']} (id={r['id']})")
+
+    if resolved_items:
+        return None, "RESOLVED PATIENTS: " + ", ".join(resolved_items)
+    return None, None
+
+
 @app.post("/chat/query", response_model=ChatResponse)
 async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super_admin)):
+    _check_rate_limit(str(user.user_id))
     start = time.perf_counter()
 
     # ------------------------------------------------------------------
@@ -269,29 +396,70 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
     if not sql_question:
         sql_question = safe_question
 
-    # Contextualize Follow-up Questions with Conversation History
-    # HISTORY PII: Apply the PII tokenizer to chat history before it goes to
-    # the LLM, and send user messages only, not bot replies.
+    # Contextualize Follow-up Questions when the current question has pronouns/follow-up cues,
+    # or is a short reply to a prior bot clarification (prevents unrelated topic bleed across turns).
     context_prefix = ""
+    _last_bot_text = ""
     if req.history:
+        for h in reversed(req.history):
+            if str(h.get("sender", "")).strip().lower() in ("bot", "assistant", "ai") and h.get("text"):
+                _last_bot_text = str(h.get("text", "")).strip()
+                break
+    _bot_asked_clarification = bool(
+        _last_bot_text and re.search(r'(\?|which patient|did you mean|please specify|clarify)', _last_bot_text, re.IGNORECASE)
+    )
+    _has_pronoun_ref = bool(re.search(
+        r'\b(their|them|they|those|these|his|her|him|she|he|its|same|above|previous)\b'
+        r'|^\s*(what about|how about|and\s+|also\s+|only\s+|filter by\s+)',
+        safe_question,
+        re.IGNORECASE,
+    ))
+    _has_pii_token = bool(re.search(r'<(?:PERSON|REG_ID|LOCATION)_\d+>', safe_question))
+    _is_short_reply = (
+        (_bot_asked_clarification or _has_pii_token)
+        and len(safe_question.split()) <= getattr(settings, "followup_short_reply_words", 4)
+        and not re.search(r'\b(how|what|which|list|show|give|count|total)\b', safe_question, re.IGNORECASE)
+    )
+    if req.history and (_has_pronoun_ref or _is_short_reply):
         safe_user_turns = []
         for h in req.history:
             sender = str(h.get("sender", "")).strip().lower()
-            # Send user messages only, not bot replies
             if sender in ("user", "doctor", "human") and h.get("text"):
                 raw_text = str(h.get("text", "")).strip()
                 if raw_text and raw_text != req.question.strip():
-                    # Apply PII tokenizer before it goes to the LLM
                     safe_user_turns.append(pii.tokenize_text(raw_text))
         if safe_user_turns:
-            recent_turns = safe_user_turns[-3:]
+            recent_turns = safe_user_turns[-getattr(settings, "history_turns", 2):]
+            bot_ctx = ""
+            if _bot_asked_clarification and _last_bot_text:
+                safe_bot = pii.tokenize_text(_last_bot_text[:300]).strip()
+                bot_ctx = f"\nPrevious Assistant Clarification: {safe_bot}"
             if len(recent_turns) == 1:
-                context_prefix = f"Context (Previous Question): {recent_turns[0].strip()}\nFollow-up Question: "
+                context_prefix = f"Context (Previous Question): {recent_turns[0].strip()}{bot_ctx}\nFollow-up Question: "
             else:
                 history_lines = "\n".join(f"- {t.strip()}" for t in recent_turns)
-                context_prefix = f"Context (Previous Questions):\n{history_lines}\nFollow-up Question: "
+                context_prefix = f"Context (Previous Questions):\n{history_lines}{bot_ctx}\nFollow-up Question: "
 
     effective_sql_question = f"{context_prefix}{sql_question}" if context_prefix else sql_question
+
+    # Pre-SQL patient identity resolution & disambiguation
+    # If the current turn has no explicit person/reg_id token but is a pronoun/context follow-up,
+    # resolve patient identity from the contextualized question so RESOLVED PATIENTS carries forward.
+    _has_own_patient_tok = bool(re.search(r'<(?:PERSON|REG_ID)_\d+>', safe_question))
+    _resolve_input = safe_question if (_has_own_patient_tok or not context_prefix) else effective_sql_question
+    clar_msg, resolved_block = await resolve_patients_before_sql(pii, _resolve_input)
+    if clar_msg:
+        elapsed_ms = int((time.perf_counter() - start) * 1000)
+        return ChatResponse(
+            question=req.question,
+            tables=[],
+            elapsed_ms=elapsed_ms,
+            answer=clar_msg,
+            follow_up_question="Please specify the patient name or RCC number.",
+            file_download_url=None,
+        )
+    if resolved_block:
+        effective_sql_question = f"{effective_sql_question}\n{resolved_block}"
 
     # ==================================================================
     # MANUAL GENERATION & EXECUTION:
@@ -306,12 +474,10 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
             sql_cache.set(effective_sql_question, (queries, sql_tokens))
         except (NoClearTableError, NL2SQLError) as e:
             # If the router and catalog find no clear table, or query cannot be mapped:
-            # Return a normal chat message (not an error):
-            # "Which data do you mean: patient details, conditions, or treatment?"
-            # Do not run any SQL.
+            # Return a normal chat message (not an error) and do not run any SQL.
             audit_logger.info("Clarification required (no clear table mapped): %s", e)
             elapsed_ms = int((time.perf_counter() - start) * 1000)
-            clarification_msg = "Which data do you mean: patient details, conditions, or treatment?"
+            clarification_msg = str(e) if isinstance(e, NoClearTableError) and len(str(e)) > 10 and "No clear table" not in str(e) else "Which data do you mean: patient details, conditions, or treatment?"
             log_token_usage(
                 question=safe_question,
                 answer=clarification_msg,
@@ -335,7 +501,7 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
     async def _execute_single_query(q: dict):
         raw_sql_tokenized = q.get("sql", "")
         title = pii.detokenize_text(q.get("title", "Data"))
-        raw_sql = pii.detokenize_text(raw_sql_tokenized)
+        raw_sql = pii.detokenize_sql(raw_sql_tokenized)
 
         # Self-correction loop: sqlglot check + DB execution retry
         max_attempts = 2
@@ -346,19 +512,31 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
         for attempt in range(max_attempts + 1):
             try:
                 # 1. sqlglot AST and security validation
+                q_counts_patients = str(q.get("counts", "patients")).lower() != "records"
+                wants_inactive = bool(re.search(r'\b(inactive|deleted|historical|history|all records)\b', safe_question, re.IGNORECASE))
                 safe_sql = validate_and_prepare(
                     raw_sql,
                     role=user.role,
                     max_rows=settings.export_max_rows if requested_format else settings.max_rows,
                     override_limit=True if requested_format else False,
+                    count_patients=q_counts_patients,
+                    enforce_is_active=not wants_inactive,
                 )
             except SQLGuardError as e:
                 audit_logger.warning("sqlglot AST check failed (attempt %d): %s", attempt, e)
                 if attempt < max_attempts:
                     from app.nl2sql import retry_fix_sql
-                    fixed_obj, _ = await retry_fix_sql(safe_question, raw_sql, f"sqlglot AST error: {e}")
-                    raw_sql = pii.detokenize_text(fixed_obj.get("sql", ""))
-                    continue
+                    try:
+                        fixed_obj, _ = await retry_fix_sql(
+                            safe_question,
+                            raw_sql,
+                            f"sqlglot AST error: {e}",
+                            schema=sql_tokens.get("schema_context"),
+                        )
+                        raw_sql = pii.detokenize_sql(fixed_obj.get("sql", ""))
+                        continue
+                    except Exception as retry_err:
+                        audit_logger.warning("Retry failed: %s", retry_err)
                 audit_logger.warning("REJECTED user=%s question=%r generated_sql=%r reason=%s", user.user_id, safe_question, raw_sql, e)
                 raise HTTPException(400, f"Generated query failed safety checks: {e}")
 
@@ -378,15 +556,17 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
                     audit_logger.warning("DB execution error (attempt %d): %s", attempt, e)
                     if attempt < max_attempts:
                         from app.nl2sql import retry_fix_sql
-                        fixed_obj, _ = await retry_fix_sql(safe_question, safe_sql, f"PostgreSQL execution error: {e}")
-                        raw_sql = pii.detokenize_text(fixed_obj.get("sql", ""))
+                        fixed_obj, _ = await retry_fix_sql(
+                            safe_question,
+                            safe_sql,
+                            f"PostgreSQL execution error: {e}",
+                            schema=sql_tokens.get("schema_context"),
+                        )
+                        raw_sql = pii.detokenize_sql(fixed_obj.get("sql", ""))
                         continue
                     # Evict from SQL cache so failed queries are not frozen in memory
                     sql_cache.evict(effective_sql_question)
                     raise HTTPException(500, f"Query execution failed: {e}")
-
-        # Update cache with the validated, working SQL query
-        sql_cache.set(effective_sql_question, ([{"title": title, "sql": safe_sql}], sql_tokens))
 
         return {
             "title": title,
@@ -399,7 +579,7 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
         tables_results = list(await asyncio.gather(*[_execute_single_query(q) for q in queries]))
     except Exception as e:
         # Evict failing query from cache so subsequent queries don't reuse invalid SQL
-        sql_cache.evict(sql_question)
+        sql_cache.evict(effective_sql_question)
         raise e
     
     try:
@@ -478,9 +658,10 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
     elapsed_ms = int((time.perf_counter() - start) * 1000)
 
     total_recs = sum(t.get("row_count", 0) for t in (tables_results or export_tables if 'export_tables' in locals() else tables_results))
+    tokenized_answer_for_log = nl_data.get("answer", "") if 'nl_data' in locals() and isinstance(nl_data, dict) else "[error]"
     log_token_usage(
         question=safe_question,
-        answer=answer,
+        answer=tokenized_answer_for_log,
         sql_tokens=sql_tokens,
         nlp_tokens=nlp_tokens,
         total_records=total_recs,
@@ -493,6 +674,11 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
         user.user_id, safe_question, len(tables_results), elapsed_ms,
     )
 
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    max_cap = settings.export_max_rows if requested_format else settings.max_rows
+    is_truncated = any(t.get("row_count", 0) >= max_cap for t in (tables_results or []))
+
     return ChatResponse(
         question=req.question,
         tables=tables_results,
@@ -500,4 +686,34 @@ async def chat_query(req: ChatRequest, user: CurrentUser = Depends(require_super
         answer=answer,
         follow_up_question=follow_up,
         file_download_url=file_download_url,
+        data_as_of=snap.loaded_at if snap else None,
+        truncated=is_truncated,
+        snapshot_version=snap.version if snap else None,
     )
+
+
+@app.post("/feedback")
+async def submit_feedback(req: FeedbackRequest, user: CurrentUser = Depends(require_super_admin)):
+    import json as _json
+    from datetime import datetime, timezone
+    from pathlib import Path
+    pii = PIITokenizer()
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "user_id": user.user_id,
+        "rating": req.rating,
+        "question_tokenized": pii.tokenize_text(req.question),
+        "comment_tokenized": pii.tokenize_text(req.comment) if req.comment else None,
+        "sql": req.sql,
+    }
+    fb_path = Path(__file__).resolve().parent.parent / "feedback_log.jsonl"
+    with open(fb_path, "a", encoding="utf-8") as f:
+        f.write(_json.dumps(entry) + "\n")
+    return {"status": "recorded"}
+
+
+@app.post("/admin/refresh-snapshot")
+async def admin_refresh_snapshot(user: CurrentUser = Depends(require_super_admin)):
+    from app.snapshot import refresh_snapshot_if_needed
+    snap = await refresh_snapshot_if_needed()
+    return {"status": "refreshed", "version": snap.version, "tables": len(snap.domains)}

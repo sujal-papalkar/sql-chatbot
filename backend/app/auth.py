@@ -34,12 +34,11 @@ async def require_super_admin(authorization: str = Header(...)) -> CurrentUser:
     normalized_role = (role or "").lower().replace("_", "")
     normalized_required = settings.required_role.lower().replace("_", "")
 
-    # Allowed roles for Rasayu Clinic: admin, clinic_admin, and doctor
+    # Allowed roles driven by settings.allowed_roles
     allowed_roles = {
-        "admin",
-        "superadmin",
-        "clinicadmin",
-        "doctor",
+        r.strip().lower().replace("_", "")
+        for r in settings.allowed_roles.split(",")
+        if r.strip()
     }
 
     if normalized_role not in allowed_roles:

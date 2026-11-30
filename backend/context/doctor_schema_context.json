@@ -145,22 +145,8 @@
         "fk": false
       },
       {
-        "name": "id_number",
-        "type": "STRING",
-        "nullable": true,
-        "pk": false,
-        "fk": false
-      },
-      {
         "name": "age_in_years",
         "type": "INTEGER",
-        "nullable": true,
-        "pk": false,
-        "fk": false
-      },
-      {
-        "name": "photo",
-        "type": "STRING",
         "nullable": true,
         "pk": false,
         "fk": false
@@ -421,10 +407,10 @@
       "JOIN dwc.dwc_baseline_current_medication dcm ON dcm.patient_id = patient_master.id"
     ],
     "business_rules": [
-      "Patient names are split into first_name, middle_name, and last_name. Always match full name with CONCAT_WS(' ', pm.first_name, pm.last_name) ILIKE '%name%'.",
-      "Calculate age dynamically using: EXTRACT(YEAR FROM AGE(CURRENT_DATE, pm.birth_date)). Minors: < 18, Seniors: >= 60.",
-      "Gender column is 'gender' ('Male', 'Female').",
-      "Phone numbers and addresses are stored in patient_contact_master and patient_address_master, NOT patient_master."
+      "Names are stored in first_name, middle_name, last_name (no full-name column; use CONCAT_WS(' ', first_name, middle_name, last_name)).",
+      "Own phone is patient_master.phone_number; contacts and relatives are in patient_contact_master (phone_type, contact_person); email is in patient_email_contact_master.email.",
+      "Gender values are 'Male'/'Female'. Registration number is rcc_no. Join clinic_master using pm.clinic_id = cm.id AND cm.is_active = TRUE (NEVER use transfer_from_clinic_id).",
+      "Never return id_number or photo."
     ],
     "example_queries": [
       {
@@ -461,12 +447,20 @@
       },
       {
         "question": "Show allopathy diagnosis for patients",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS full_name, dm.name AS disease_name, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id LEFT JOIN disease_master dm ON dabd.disease_type_id = dm.id ORDER BY pm.id ASC"
-      },
-      {
-        "question": "Show current medications taken by patients",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS full_name, dcm.medicine_name, dcm.dose, dcm.frequency FROM patient_master pm JOIN dwc.dwc_baseline_current_medication dcm ON pm.id = dcm.patient_id ORDER BY pm.id ASC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS full_name, dm.name AS disease_name, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id LEFT JOIN disease_type_master dm ON dabd.disease_type_id = dm.id ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "age",
+      "and",
+      "clinical",
+      "core",
+      "demographic",
+      "gender",
+      "identification",
+      "patient",
+      "records",
+      "status"
     ]
   },
   "patient_contact_master": {
@@ -613,6 +607,15 @@
         "question": "Show phone numbers of patients with diabetes",
         "sql": "SELECT DISTINCT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pcm.phone_number, cm.name AS condition FROM patient_master pm JOIN patient_contact_master pcm ON pm.id = pcm.patient_id JOIN dwc.dwc_baseline_comorbidities dbc ON pm.id = dbc.patient_id JOIN comorbidity_master cm ON dbc.comorbidity_id = cm.id WHERE cm.name ILIKE '%diabet%' ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "and",
+      "communication",
+      "contact",
+      "mobile",
+      "numbers",
+      "patient",
+      "telephone"
     ]
   },
   "patient_address_master": {
@@ -730,7 +733,7 @@
       "JOIN patient_master pm ON patient_address_master.patient_id = pm.id"
     ],
     "business_rules": [
-      "City is in city column, state is in state column. Use ILIKE for case-insensitive matching."
+      "Patients can have several addresses; use is_primary = TRUE unless asked for all, and count patients with COUNT(DISTINCT patient_id)."
     ],
     "example_queries": [
       {
@@ -773,6 +776,18 @@
         "question": "Show address details of senior citizens aged 60 and above",
         "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pam.city, pam.state, EXTRACT(YEAR FROM AGE(CURRENT_DATE, pm.birth_date)) AS age FROM patient_master pm JOIN patient_address_master pam ON pm.id = pam.patient_id WHERE EXTRACT(YEAR FROM AGE(CURRENT_DATE, pm.birth_date)) >= 60 ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "address",
+      "addresses",
+      "and",
+      "city",
+      "code",
+      "country",
+      "patient",
+      "postal",
+      "residential",
+      "state"
     ]
   },
   "comorbidity_master": {
@@ -855,8 +870,9 @@
       "JOIN dwc.dwc_baseline_comorbidities dbc ON comorbidity_master.id = dbc.comorbidity_id"
     ],
     "business_rules": [
-      "Contains chronic medical condition names like 'Type 2 Diabetes Mellitus', 'Chronic Kidney Disease (CKD)', 'Essential Hypertension'.",
-      "Always filter condition names using: comorbidity_master.name ILIKE '%keyword%'."
+      "When listing comorbidities, ALWAYS use SELECT DISTINCT name FROM comorbidity_master WHERE is_active = TRUE (do NOT select id, because names repeat per clinic).",
+      "For patient comorbidity queries (including 'without diabetes' or Marathi 'rugna madhumeha'), prefer v_comorbidity_all so both RAC and DWC clinics are covered.",
+      "Diabetes: name ILIKE '%diabet%'. Hypertension: name ILIKE '%hypertens%' (never '%bp%', it matches BPH). Kidney disease: name ILIKE '%kidney%' OR name ILIKE '%ckd%'."
     ],
     "example_queries": [
       {
@@ -899,6 +915,20 @@
         "question": "Show patients with Essential Hypertension",
         "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pm.gender, cm.name AS comorbidity FROM patient_master pm JOIN dwc.dwc_baseline_comorbidities dbc ON pm.id = dbc.patient_id JOIN comorbidity_master cm ON dbc.comorbidity_id = cm.id WHERE cm.name ILIKE '%hypertens%' ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "and",
+      "chronic",
+      "ckd",
+      "comorbidities",
+      "comorbidity",
+      "conditions",
+      "diabetes",
+      "disease",
+      "essential",
+      "etc",
+      "hypertension",
+      "kidney"
     ]
   },
   "dwc.dwc_baseline_comorbidities": {
@@ -1070,6 +1100,15 @@
         "question": "Show female patients with diabetes",
         "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pm.gender, cm.name AS condition FROM patient_master pm JOIN dwc.dwc_baseline_comorbidities dbc ON pm.id = dbc.patient_id JOIN comorbidity_master cm ON dbc.comorbidity_id = cm.id WHERE pm.gender ILIKE 'Female' AND cm.name ILIKE '%diabet%' ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "chronic",
+      "comorbidities",
+      "comorbidity",
+      "link",
+      "linking",
+      "patient",
+      "table"
     ]
   },
   "dwc_baseline_comorbidities": {
@@ -1241,6 +1280,15 @@
         "question": "Show female patients with diabetes",
         "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pm.gender, cm.name AS condition FROM patient_master pm JOIN dwc.dwc_baseline_comorbidities dbc ON pm.id = dbc.patient_id JOIN comorbidity_master cm ON dbc.comorbidity_id = cm.id WHERE pm.gender ILIKE 'Female' AND cm.name ILIKE '%diabet%' ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "chronic",
+      "comorbidities",
+      "comorbidity",
+      "link",
+      "linking",
+      "patient",
+      "table"
     ]
   },
   "disease_master": {
@@ -1323,7 +1371,7 @@
       "JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON disease_master.id = dabd.disease_type_id"
     ],
     "business_rules": [
-      "Disease name is in name column."
+      "Names repeat per clinic (use SELECT DISTINCT name / COUNT(DISTINCT name))."
     ],
     "example_queries": [
       {
@@ -1348,24 +1396,31 @@
       },
       {
         "question": "Show allopathy diagnosis with disease name",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN disease_master dm ON dabd.disease_type_id = dm.id ORDER BY pm.id ASC"
-      },
-      {
-        "question": "Count patients by disease name",
-        "sql": "SELECT dm.name AS disease_name, COUNT(dabd.patient_id) AS patient_count FROM disease_master dm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON dm.id = dabd.disease_type_id GROUP BY dm.name ORDER BY patient_count DESC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN disease_type_master dm ON dabd.disease_type_id = dm.id ORDER BY pm.id ASC"
       },
       {
         "question": "Show patients diagnosed with Lung Cancer or Carcinoma",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN disease_master dm ON dabd.disease_type_id = dm.id WHERE (dm.name ILIKE '%lung%' OR dabd.remark ILIKE '%lung%') ORDER BY pm.id ASC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN disease_type_master dm ON dabd.disease_type_id = dm.id WHERE (dm.name ILIKE '%lung%' OR dabd.remarks ILIKE '%lung%') ORDER BY pm.id ASC"
       },
       {
         "question": "Show female patients with disease diagnosis",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pm.gender, dm.name AS disease_name FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN disease_master dm ON dabd.disease_type_id = dm.id WHERE pm.gender ILIKE 'Female' ORDER BY pm.id ASC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pm.gender, dm.name AS disease_name FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN disease_type_master dm ON dabd.disease_type_id = dm.id WHERE pm.gender ILIKE 'Female' ORDER BY pm.id ASC"
       },
       {
         "question": "Show disease diagnosis and contact number of patients",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, pcm.phone_number FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN disease_master dm ON dabd.disease_type_id = dm.id JOIN patient_contact_master pcm ON pm.id = pcm.patient_id ORDER BY pm.id ASC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, pcm.phone_number FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN disease_type_master dm ON dabd.disease_type_id = dm.id JOIN patient_contact_master pcm ON pm.id = pcm.patient_id ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "allopathy",
+      "and",
+      "cancers",
+      "catalog",
+      "clinical",
+      "conditions",
+      "disease",
+      "diseases",
+      "medical"
     ]
   },
   "dwc.dwc_baseline_allopathy_diagnosis": {
@@ -1499,8 +1554,8 @@
       "LEFT JOIN disease_group_master dgrp ON dwc_baseline_allopathy_diagnosis.disease_group_id = dgrp.id"
     ],
     "business_rules": [
-      "This table does NOT have a column named diagnosis.",
-      "Filter disease names via disease_type_master (dtm.name) or disease_group_master (dgrp.name) or remarks."
+      "Always LEFT JOIN disease_group_master, disease_type_master, disease_stage_master, and disease_grading_master (on disease_gradation_id for dwc_baseline) to show *_name columns, and NEVER select id, patient_id, or *_id.",
+      "Use v_diagnosis_all when available for 'diagnosis of X' so both clinics and baseline/visit are covered."
     ],
     "example_queries": [
       {
@@ -1525,24 +1580,36 @@
       },
       {
         "question": "Show patients with allopathy diagnosis details",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id LEFT JOIN disease_master dm ON dabd.disease_type_id = dm.id ORDER BY pm.id ASC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id LEFT JOIN disease_type_master dm ON dabd.disease_type_id = dm.id ORDER BY pm.id ASC"
       },
       {
         "question": "Show allopathy diagnosis remarks of patient Rajesh Sharma",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id WHERE CONCAT_WS(' ', pm.first_name, pm.last_name) ILIKE '%Rajesh Sharma%'"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id WHERE CONCAT_WS(' ', pm.first_name, pm.last_name) ILIKE '%Rajesh Sharma%'"
       },
       {
         "question": "Show allopathy diagnoses for patients in Pune",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pam.city, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN patient_address_master pam ON pm.id = pam.patient_id WHERE pam.city ILIKE '%pune%' ORDER BY pm.id ASC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pam.city, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN patient_address_master pam ON pm.id = pam.patient_id WHERE pam.city ILIKE '%pune%' ORDER BY pm.id ASC"
       },
       {
         "question": "Show patients having both an allopathy diagnosis and a comorbidity",
-        "sql": "SELECT DISTINCT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dabd.remark AS diagnosis_notes, cm.name AS comorbidity_name FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN dwc.dwc_baseline_comorbidities dbc ON pm.id = dbc.patient_id JOIN comorbidity_master cm ON dbc.comorbidity_id = cm.id ORDER BY pm.id ASC"
+        "sql": "SELECT DISTINCT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dabd.remarks AS diagnosis_notes, cm.name AS comorbidity_name FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN dwc.dwc_baseline_comorbidities dbc ON pm.id = dbc.patient_id JOIN comorbidity_master cm ON dbc.comorbidity_id = cm.id ORDER BY pm.id ASC"
       },
       {
         "question": "Count allopathy diagnoses by patient gender",
         "sql": "SELECT pm.gender, COUNT(dabd.id) AS total_diagnoses FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id GROUP BY pm.gender"
       }
+    ],
+    "keywords": [
+      "allopathy",
+      "and",
+      "cancer",
+      "diagnoses",
+      "diagnosis",
+      "disease",
+      "doctor",
+      "grade",
+      "remarks",
+      "staging"
     ]
   },
   "dwc_baseline_allopathy_diagnosis": {
@@ -1676,8 +1743,8 @@
       "LEFT JOIN disease_group_master dgrp ON dwc_baseline_allopathy_diagnosis.disease_group_id = dgrp.id"
     ],
     "business_rules": [
-      "This table does NOT have a column named diagnosis.",
-      "Filter disease names via disease_type_master (dtm.name) or disease_group_master (dgrp.name) or remarks."
+      "Always LEFT JOIN disease_group_master, disease_type_master, disease_stage_master, and disease_grading_master (on disease_gradation_id for dwc_baseline) to show *_name columns, and NEVER select id, patient_id, or *_id.",
+      "Use v_diagnosis_all when available for 'diagnosis of X' so both clinics and baseline/visit are covered."
     ],
     "example_queries": [
       {
@@ -1702,24 +1769,36 @@
       },
       {
         "question": "Show patients with allopathy diagnosis details",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id LEFT JOIN disease_master dm ON dabd.disease_type_id = dm.id ORDER BY pm.id ASC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dm.name AS disease_name, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id LEFT JOIN disease_type_master dm ON dabd.disease_type_id = dm.id ORDER BY pm.id ASC"
       },
       {
         "question": "Show allopathy diagnosis remarks of patient Rajesh Sharma",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id WHERE CONCAT_WS(' ', pm.first_name, pm.last_name) ILIKE '%Rajesh Sharma%'"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id WHERE CONCAT_WS(' ', pm.first_name, pm.last_name) ILIKE '%Rajesh Sharma%'"
       },
       {
         "question": "Show allopathy diagnoses for patients in Pune",
-        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pam.city, dabd.remark FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN patient_address_master pam ON pm.id = pam.patient_id WHERE pam.city ILIKE '%pune%' ORDER BY pm.id ASC"
+        "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pam.city, dabd.remarks FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN patient_address_master pam ON pm.id = pam.patient_id WHERE pam.city ILIKE '%pune%' ORDER BY pm.id ASC"
       },
       {
         "question": "Show patients having both an allopathy diagnosis and a comorbidity",
-        "sql": "SELECT DISTINCT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dabd.remark AS diagnosis_notes, cm.name AS comorbidity_name FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN dwc.dwc_baseline_comorbidities dbc ON pm.id = dbc.patient_id JOIN comorbidity_master cm ON dbc.comorbidity_id = cm.id ORDER BY pm.id ASC"
+        "sql": "SELECT DISTINCT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, dabd.remarks AS diagnosis_notes, cm.name AS comorbidity_name FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id JOIN dwc.dwc_baseline_comorbidities dbc ON pm.id = dbc.patient_id JOIN comorbidity_master cm ON dbc.comorbidity_id = cm.id ORDER BY pm.id ASC"
       },
       {
         "question": "Count allopathy diagnoses by patient gender",
         "sql": "SELECT pm.gender, COUNT(dabd.id) AS total_diagnoses FROM patient_master pm JOIN dwc.dwc_baseline_allopathy_diagnosis dabd ON pm.id = dabd.patient_id GROUP BY pm.gender"
       }
+    ],
+    "keywords": [
+      "allopathy",
+      "and",
+      "cancer",
+      "diagnoses",
+      "diagnosis",
+      "disease",
+      "doctor",
+      "grade",
+      "remarks",
+      "staging"
     ]
   },
   "dwc.dwc_baseline_ayurvedic_diagnosis": {
@@ -1915,6 +1994,17 @@
         "question": "Show Ayurvedic diagnoses for patients living in Pune",
         "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pam.city, dayd.remark FROM patient_master pm JOIN dwc.dwc_baseline_ayurvedic_diagnosis dayd ON pm.id = dayd.patient_id JOIN patient_address_master pam ON pm.id = pam.patient_id WHERE pam.city ILIKE '%pune%' ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "and",
+      "assessment",
+      "ayurvedic",
+      "clinical",
+      "diagnoses",
+      "diagnosis",
+      "dosha",
+      "nadi",
+      "prakriti"
     ]
   },
   "dwc_baseline_ayurvedic_diagnosis": {
@@ -2110,6 +2200,17 @@
         "question": "Show Ayurvedic diagnoses for patients living in Pune",
         "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pam.city, dayd.remark FROM patient_master pm JOIN dwc.dwc_baseline_ayurvedic_diagnosis dayd ON pm.id = dayd.patient_id JOIN patient_address_master pam ON pm.id = pam.patient_id WHERE pam.city ILIKE '%pune%' ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "and",
+      "assessment",
+      "ayurvedic",
+      "clinical",
+      "diagnoses",
+      "diagnosis",
+      "dosha",
+      "nadi",
+      "prakriti"
     ]
   },
   "dwc.dwc_baseline_chemo_radiation": {
@@ -2301,16 +2402,8 @@
     ],
     "example_queries": [
       {
-        "question": "List all chemo and radiation treatment records",
-        "sql": "SELECT id, patient_id, cycle_no, radiation_completed, remark FROM dwc.dwc_baseline_chemo_radiation ORDER BY id ASC"
-      },
-      {
         "question": "Total count of chemotherapy/radiation records",
         "sql": "SELECT COUNT(*) AS total_count FROM dwc.dwc_baseline_chemo_radiation"
-      },
-      {
-        "question": "Show patients with completed radiation",
-        "sql": "SELECT id, patient_id, radiation_completed, remark FROM dwc.dwc_baseline_chemo_radiation WHERE radiation_completed = TRUE"
       },
       {
         "question": "Find chemotherapy record for patient ID 1",
@@ -2340,6 +2433,17 @@
         "question": "Count chemotherapy patients by gender",
         "sql": "SELECT pm.gender, COUNT(DISTINCT pm.id) AS patient_count FROM patient_master pm JOIN dwc.dwc_baseline_chemo_radiation cr ON pm.id = cr.patient_id GROUP BY pm.gender"
       }
+    ],
+    "keywords": [
+      "and",
+      "chemo",
+      "chemotherapy",
+      "cycles",
+      "history",
+      "oncology",
+      "radiation",
+      "response",
+      "therapy"
     ]
   },
   "dwc_baseline_chemo_radiation": {
@@ -2531,16 +2635,8 @@
     ],
     "example_queries": [
       {
-        "question": "List all chemo and radiation treatment records",
-        "sql": "SELECT id, patient_id, cycle_no, radiation_completed, remark FROM dwc.dwc_baseline_chemo_radiation ORDER BY id ASC"
-      },
-      {
         "question": "Total count of chemotherapy/radiation records",
         "sql": "SELECT COUNT(*) AS total_count FROM dwc.dwc_baseline_chemo_radiation"
-      },
-      {
-        "question": "Show patients with completed radiation",
-        "sql": "SELECT id, patient_id, radiation_completed, remark FROM dwc.dwc_baseline_chemo_radiation WHERE radiation_completed = TRUE"
       },
       {
         "question": "Find chemotherapy record for patient ID 1",
@@ -2570,6 +2666,17 @@
         "question": "Count chemotherapy patients by gender",
         "sql": "SELECT pm.gender, COUNT(DISTINCT pm.id) AS patient_count FROM patient_master pm JOIN dwc.dwc_baseline_chemo_radiation cr ON pm.id = cr.patient_id GROUP BY pm.gender"
       }
+    ],
+    "keywords": [
+      "and",
+      "chemo",
+      "chemotherapy",
+      "cycles",
+      "history",
+      "oncology",
+      "radiation",
+      "response",
+      "therapy"
     ]
   },
   "dwc.dwc_baseline_current_medication": {
@@ -2734,7 +2841,9 @@
       "JOIN patient_master pm ON dwc_baseline_current_medication.patient_id = pm.id"
     ],
     "business_rules": [
-      "Medication therapy type is in pathy_type (e.g. Ayurveda, Standard, Homeopathy), strength is in strength, notes and details in remark."
+      "No medicine-name or dose column. Show COALESCE(mbm.name, mgm.name) by joining medicine_brand_master / medicine_generic_master, plus form, frequency, strength with strength_unit_id unit, and duration with duration_unit_id.",
+      "side_effect_id is an integer[] (join with = ANY(side_effect_id)).",
+      "pathy_type is text, default 'Allopathy'; match with ILIKE 'allopath%', 'ayurved%', or 'homeopath%'."
     ],
     "example_queries": [
       {
@@ -2777,6 +2886,18 @@
         "question": "Show medications and contact phone numbers of patients",
         "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pcm.phone_number, cm.pathy_type, cm.strength FROM patient_master pm JOIN dwc.dwc_baseline_current_medication cm ON pm.id = cm.patient_id JOIN patient_contact_master pcm ON pm.id = pcm.patient_id ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "and",
+      "current",
+      "dosages",
+      "drug",
+      "medication",
+      "medications",
+      "ongoing",
+      "patient",
+      "prescriptions",
+      "therapy"
     ]
   },
   "dwc_baseline_current_medication": {
@@ -2941,7 +3062,9 @@
       "JOIN patient_master pm ON dwc_baseline_current_medication.patient_id = pm.id"
     ],
     "business_rules": [
-      "Medication therapy type is in pathy_type (e.g. Ayurveda, Standard, Homeopathy), strength is in strength, notes and details in remark."
+      "No medicine-name or dose column. Show COALESCE(mbm.name, mgm.name) by joining medicine_brand_master / medicine_generic_master, plus form, frequency, strength with strength_unit_id unit, and duration with duration_unit_id.",
+      "side_effect_id is an integer[] (join with = ANY(side_effect_id)).",
+      "pathy_type is text, default 'Allopathy'; match with ILIKE 'allopath%', 'ayurved%', or 'homeopath%'."
     ],
     "example_queries": [
       {
@@ -2984,6 +3107,18 @@
         "question": "Show medications and contact phone numbers of patients",
         "sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pcm.phone_number, cm.pathy_type, cm.strength FROM patient_master pm JOIN dwc.dwc_baseline_current_medication cm ON pm.id = cm.patient_id JOIN patient_contact_master pcm ON pm.id = pcm.patient_id ORDER BY pm.id ASC"
       }
+    ],
+    "keywords": [
+      "and",
+      "current",
+      "dosages",
+      "drug",
+      "medication",
+      "medications",
+      "ongoing",
+      "patient",
+      "prescriptions",
+      "therapy"
     ]
   },
   "value_catalogs": [
@@ -3167,6 +3302,15 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "illness",
+      "initial",
+      "intake",
+      "patient",
+      "present",
+      "recorded"
     ]
   },
   "dwc_baseline_history_present_illness": {
@@ -3311,6 +3455,15 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "illness",
+      "initial",
+      "intake",
+      "patient",
+      "present",
+      "recorded"
     ]
   },
   "dwc.dwc_baseline_past_medical_history": {
@@ -3463,6 +3616,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `treatment_response_id` references `treatment_response_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "medical",
+      "past",
+      "recorded"
     ]
   },
   "dwc_baseline_past_medical_history": {
@@ -3615,6 +3776,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `treatment_response_id` references `treatment_response_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "medical",
+      "past",
+      "recorded"
     ]
   },
   "dwc.dwc_baseline_family_history": {
@@ -3761,6 +3930,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `relation_id` references `family_relation_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "family",
+      "history",
+      "initial",
+      "intake",
+      "recorded"
     ]
   },
   "dwc_baseline_family_history": {
@@ -3907,6 +4084,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `relation_id` references `family_relation_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "family",
+      "history",
+      "initial",
+      "intake",
+      "recorded"
     ]
   },
   "rac.rac_baseline_allopathy_diagnosis": {
@@ -4060,6 +4245,21 @@
       "Foreign key `disease_type_id` references `disease_type_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "business_rules": [
+      "Always LEFT JOIN disease_group_master, disease_type_master, disease_stage_master, and disease_grading_master (on disease_gradation_id for dwc_baseline) to show *_name columns, and NEVER select id, patient_id, or *_id.",
+      "Use v_diagnosis_all when available for 'diagnosis of X' so both clinics and baseline/visit are covered."
+    ],
+    "keywords": [
+      "allopathy",
+      "diagnosis",
+      "disease",
+      "grading",
+      "initial",
+      "intake",
+      "oncology",
+      "stage",
+      "type"
     ]
   },
   "rac_baseline_allopathy_diagnosis": {
@@ -4213,6 +4413,21 @@
       "Foreign key `disease_type_id` references `disease_type_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "business_rules": [
+      "Always LEFT JOIN disease_group_master, disease_type_master, disease_stage_master, and disease_grading_master (on disease_gradation_id for dwc_baseline) to show *_name columns, and NEVER select id, patient_id, or *_id.",
+      "Use v_diagnosis_all when available for 'diagnosis of X' so both clinics and baseline/visit are covered."
+    ],
+    "keywords": [
+      "allopathy",
+      "diagnosis",
+      "disease",
+      "grading",
+      "initial",
+      "intake",
+      "oncology",
+      "stage",
+      "type"
     ]
   },
   "rac.rac_baseline_ayurvedic_diagnosis": {
@@ -4385,6 +4600,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "ayurvedic",
+      "diagnosis",
+      "initial",
+      "intake",
+      "oncology"
     ]
   },
   "rac_baseline_ayurvedic_diagnosis": {
@@ -4557,6 +4779,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "ayurvedic",
+      "diagnosis",
+      "initial",
+      "intake",
+      "oncology"
     ]
   },
   "rac.rac_baseline_comorbidities": {
@@ -4691,6 +4920,13 @@
       "Foreign key `complications_of_comorbidity_id` references `comorbidity_complication_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "chronic",
+      "comorbidities",
+      "initial",
+      "intake",
+      "oncology"
     ]
   },
   "rac_baseline_comorbidities": {
@@ -4825,6 +5061,13 @@
       "Foreign key `complications_of_comorbidity_id` references `comorbidity_complication_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "chronic",
+      "comorbidities",
+      "initial",
+      "intake",
+      "oncology"
     ]
   },
   "rac.rac_baseline_history_present_illness": {
@@ -4967,6 +5210,12 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `therapy_response_id` references `therapy_response_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "illness",
+      "oncology",
+      "present"
     ]
   },
   "rac_baseline_history_present_illness": {
@@ -5109,6 +5358,12 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `therapy_response_id` references `therapy_response_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "illness",
+      "oncology",
+      "present"
     ]
   },
   "rac.rac_baseline_past_medical_history": {
@@ -5259,6 +5514,12 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `treatment_response_id` references `treatment_response_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "medical",
+      "oncology",
+      "past"
     ]
   },
   "rac_baseline_past_medical_history": {
@@ -5409,6 +5670,12 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `treatment_response_id` references `treatment_response_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "medical",
+      "oncology",
+      "past"
     ]
   },
   "rac.rac_baseline_family_history": {
@@ -5535,6 +5802,12 @@
       "Foreign key `parent_lineage_id` references `parent_lineage_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `relation_id` references `family_relation_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "family",
+      "history",
+      "oncology"
     ]
   },
   "rac_baseline_family_history": {
@@ -5661,6 +5934,12 @@
       "Foreign key `parent_lineage_id` references `parent_lineage_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `relation_id` references `family_relation_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "family",
+      "history",
+      "oncology"
     ]
   },
   "dwc.dwc_visit_header": {
@@ -5800,6 +6079,13 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "header",
+      "linking",
+      "patient",
+      "visits"
     ]
   },
   "dwc_visit_header": {
@@ -5939,6 +6225,13 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "header",
+      "linking",
+      "patient",
+      "visits"
     ]
   },
   "dwc.dwc_visit_allopathy_diagnosis": {
@@ -6111,6 +6404,18 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "business_rules": [
+      "Always LEFT JOIN disease_group_master, disease_type_master, disease_stage_master, and disease_grading_master (on disease_gradation_id for dwc_baseline) to show *_name columns, and NEVER select id, patient_id, or *_id.",
+      "Use v_diagnosis_all when available for 'diagnosis of X' so both clinics and baseline/visit are covered."
+    ],
+    "keywords": [
+      "allopathy",
+      "clinical",
+      "diagnosis",
+      "during",
+      "follow",
+      "recorded"
     ]
   },
   "dwc_visit_allopathy_diagnosis": {
@@ -6283,6 +6588,18 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "business_rules": [
+      "Always LEFT JOIN disease_group_master, disease_type_master, disease_stage_master, and disease_grading_master (on disease_gradation_id for dwc_baseline) to show *_name columns, and NEVER select id, patient_id, or *_id.",
+      "Use v_diagnosis_all when available for 'diagnosis of X' so both clinics and baseline/visit are covered."
+    ],
+    "keywords": [
+      "allopathy",
+      "clinical",
+      "diagnosis",
+      "during",
+      "follow",
+      "recorded"
     ]
   },
   "dwc.dwc_visit_ayurvedic_diagnosis": {
@@ -6466,6 +6783,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "ayurvedic",
+      "clinical",
+      "diagnosis",
+      "during",
+      "follow",
+      "recorded"
     ]
   },
   "dwc_visit_ayurvedic_diagnosis": {
@@ -6649,6 +6974,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "ayurvedic",
+      "clinical",
+      "diagnosis",
+      "during",
+      "follow",
+      "recorded"
     ]
   },
   "dwc.dwc_visit_comorbidity": {
@@ -6810,6 +7143,13 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "comorbidity",
+      "during",
+      "follow",
+      "recorded",
+      "updates"
     ]
   },
   "dwc_visit_comorbidity": {
@@ -6971,6 +7311,13 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "comorbidity",
+      "during",
+      "follow",
+      "recorded",
+      "updates"
     ]
   },
   "dwc.dwc_visit_symptom": {
@@ -7171,6 +7518,14 @@
       "Foreign key `timing_id` references `timing_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "during",
+      "follow",
+      "patient",
+      "recorded",
+      "symptom",
+      "symptoms"
     ]
   },
   "dwc_visit_symptom": {
@@ -7371,6 +7726,14 @@
       "Foreign key `timing_id` references `timing_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "during",
+      "follow",
+      "patient",
+      "recorded",
+      "symptom",
+      "symptoms"
     ]
   },
   "dwc.dwc_visit_medical_event": {
@@ -7474,6 +7837,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "during",
+      "event",
+      "events",
+      "follow",
+      "medical",
+      "recorded"
     ]
   },
   "dwc_visit_medical_event": {
@@ -7577,6 +7948,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "during",
+      "event",
+      "events",
+      "follow",
+      "medical",
+      "recorded"
     ]
   },
   "dwc.dwc_visit_clinical_response": {
@@ -7689,6 +8068,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "assessment",
+      "clinical",
+      "follow",
+      "response"
     ]
   },
   "dwc_visit_clinical_response": {
@@ -7801,6 +8186,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "assessment",
+      "clinical",
+      "follow",
+      "response"
     ]
   },
   "rac.rac_visit_master": {
@@ -7953,6 +8344,12 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `mode_of_consultation_id` references `visit_mode_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "date",
+      "header",
+      "oncology",
+      "patient"
     ]
   },
   "rac_visit_master": {
@@ -8105,6 +8502,12 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `mode_of_consultation_id` references `visit_mode_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "date",
+      "header",
+      "oncology",
+      "patient"
     ]
   },
   "rac.rac_visit_allopathy_diagnosis": {
@@ -8267,6 +8670,16 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "business_rules": [
+      "Always LEFT JOIN disease_group_master, disease_type_master, disease_stage_master, and disease_grading_master (on disease_gradation_id for dwc_baseline) to show *_name columns, and NEVER select id, patient_id, or *_id.",
+      "Use v_diagnosis_all when available for 'diagnosis of X' so both clinics and baseline/visit are covered."
+    ],
+    "keywords": [
+      "allopathy",
+      "diagnosis",
+      "follow",
+      "oncology"
     ]
   },
   "rac_visit_allopathy_diagnosis": {
@@ -8429,6 +8842,16 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "business_rules": [
+      "Always LEFT JOIN disease_group_master, disease_type_master, disease_stage_master, and disease_grading_master (on disease_gradation_id for dwc_baseline) to show *_name columns, and NEVER select id, patient_id, or *_id.",
+      "Use v_diagnosis_all when available for 'diagnosis of X' so both clinics and baseline/visit are covered."
+    ],
+    "keywords": [
+      "allopathy",
+      "diagnosis",
+      "follow",
+      "oncology"
     ]
   },
   "rac.rac_visit_ayurvedic_diagnosis": {
@@ -8610,6 +9033,12 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "ayurvedic",
+      "diagnosis",
+      "follow",
+      "oncology"
     ]
   },
   "rac_visit_ayurvedic_diagnosis": {
@@ -8791,6 +9220,12 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "ayurvedic",
+      "diagnosis",
+      "follow",
+      "oncology"
     ]
   },
   "rac.rac_visit_comorbidities": {
@@ -8934,6 +9369,11 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "comorbidities",
+      "follow",
+      "oncology"
     ]
   },
   "rac_visit_comorbidities": {
@@ -9077,6 +9517,11 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "comorbidities",
+      "follow",
+      "oncology"
     ]
   },
   "rac.rac_visit_present_complaints": {
@@ -9275,6 +9720,14 @@
       "Foreign key `timing_id` references `timing_master`(`id`)",
       "Foreign key `type_id` references `symptom_type_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "complaints",
+      "follow",
+      "oncology",
+      "present",
+      "symptoms"
     ]
   },
   "rac_visit_present_complaints": {
@@ -9473,6 +9926,14 @@
       "Foreign key `timing_id` references `timing_master`(`id`)",
       "Foreign key `type_id` references `symptom_type_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "complaints",
+      "follow",
+      "oncology",
+      "present",
+      "symptoms"
     ]
   },
   "rac.rac_visit_clinical_response": {
@@ -9585,6 +10046,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "clinical",
+      "follow",
+      "oncology",
+      "response"
     ]
   },
   "rac_visit_clinical_response": {
@@ -9697,6 +10164,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "clinical",
+      "follow",
+      "oncology",
+      "response"
     ]
   },
   "disease_type_master": {
@@ -9797,6 +10270,16 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `disease_group_id` references `disease_group_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)"
+    ],
+    "keywords": [
+      "allopathy",
+      "diagnoses",
+      "disease",
+      "lookup",
+      "referenced",
+      "table",
+      "type",
+      "types"
     ]
   },
   "disease_subtype_master": {
@@ -9897,6 +10380,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `disease_type_id` references `disease_type_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "lookup",
+      "subtype",
+      "subtypes",
+      "table"
     ]
   },
   "disease_group_master": {
@@ -9996,6 +10486,13 @@
     "relationships": [
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "group",
+      "groups",
+      "lookup",
+      "table"
     ]
   },
   "disease_stage_master": {
@@ -10096,6 +10593,15 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `disease_type_id` references `disease_type_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)"
+    ],
+    "keywords": [
+      "cancer",
+      "disease",
+      "iii",
+      "lookup",
+      "stage",
+      "stages",
+      "table"
     ]
   },
   "disease_grading_master": {
@@ -10196,6 +10702,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `disease_stage_id` references `disease_stage_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "grades",
+      "grading",
+      "lookup",
+      "table"
     ]
   },
   "disease_complication_master": {
@@ -10287,6 +10800,13 @@
     "relationships": [
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)"
+    ],
+    "keywords": [
+      "complication",
+      "complications",
+      "disease",
+      "lookup",
+      "table"
     ]
   },
   "family_disease_type_master": {
@@ -10378,6 +10898,14 @@
     "relationships": [
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "family",
+      "lookup",
+      "table",
+      "type",
+      "types"
     ]
   },
   "family_disease_subtype_master": {
@@ -10480,6 +11008,14 @@
       "Foreign key `family_disease_type_id` references `family_disease_type_master`(`id`)",
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "disease",
+      "family",
+      "lookup",
+      "subtype",
+      "subtypes",
+      "table"
     ]
   },
   "dwc.dwc_baseline_personal_medical_details": {
@@ -10624,6 +11160,18 @@
       "Foreign key `consanguineous_id` references `consanguineous_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "allergies",
+      "consanguineous",
+      "details",
+      "initial",
+      "intake",
+      "marital",
+      "medical",
+      "personal",
+      "remarks",
+      "status"
     ]
   },
   "dwc_baseline_personal_medical_details": {
@@ -10768,6 +11316,18 @@
       "Foreign key `consanguineous_id` references `consanguineous_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "allergies",
+      "consanguineous",
+      "details",
+      "initial",
+      "intake",
+      "marital",
+      "medical",
+      "personal",
+      "remarks",
+      "status"
     ]
   },
   "dwc.dwc_baseline_weight_history": {
@@ -10887,6 +11447,14 @@
       "Foreign key `weight_gain_loss_id` references `weight_gain_loss_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "patient",
+      "recorded",
+      "weight"
     ]
   },
   "dwc_baseline_weight_history": {
@@ -11006,6 +11574,14 @@
       "Foreign key `weight_gain_loss_id` references `weight_gain_loss_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "patient",
+      "recorded",
+      "weight"
     ]
   },
   "dwc.dwc_baseline_previous_medical_opinion": {
@@ -11140,6 +11716,15 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "initial",
+      "intake",
+      "medical",
+      "opinion",
+      "opinions",
+      "previous",
+      "recorded"
     ]
   },
   "dwc_baseline_previous_medical_opinion": {
@@ -11274,6 +11859,15 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "initial",
+      "intake",
+      "medical",
+      "opinion",
+      "opinions",
+      "previous",
+      "recorded"
     ]
   },
   "dwc.dwc_baseline_panchakarma_history": {
@@ -11377,6 +11971,14 @@
       "Foreign key `panchakarma_procedure_id` references `panchakarma_procedure_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "panchakarma",
+      "recorded",
+      "treatment"
     ]
   },
   "dwc_baseline_panchakarma_history": {
@@ -11480,6 +12082,14 @@
       "Foreign key `panchakarma_procedure_id` references `panchakarma_procedure_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "panchakarma",
+      "recorded",
+      "treatment"
     ]
   },
   "dwc.dwc_baseline_contraceptive_use": {
@@ -11590,6 +12200,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "contraceptive",
+      "history",
+      "initial",
+      "intake",
+      "recorded",
+      "use"
     ]
   },
   "dwc_baseline_contraceptive_use": {
@@ -11700,6 +12318,14 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "contraceptive",
+      "history",
+      "initial",
+      "intake",
+      "recorded",
+      "use"
     ]
   },
   "dwc.dwc_baseline_surgical_history": {
@@ -11852,6 +12478,13 @@
       "Foreign key `surgical_outcome_id` references `surgical_outcome_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "recorded",
+      "surgical"
     ]
   },
   "dwc_baseline_surgical_history": {
@@ -12004,6 +12637,13 @@
       "Foreign key `surgical_outcome_id` references `surgical_outcome_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "recorded",
+      "surgical"
     ]
   },
   "dwc.dwc_baseline_menstrual_history": {
@@ -12155,6 +12795,13 @@
       "Foreign key `cycle_details_id` references `cycle_details_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "menstrual",
+      "recorded"
     ]
   },
   "dwc_baseline_menstrual_history": {
@@ -12306,6 +12953,13 @@
       "Foreign key `cycle_details_id` references `cycle_details_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "menstrual",
+      "recorded"
     ]
   },
   "dwc.dwc_baseline_obstetric_history": {
@@ -12581,6 +13235,13 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `sutika_paricharya_status_id` references `sutika_paricharya_plan_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "obstetric",
+      "recorded"
     ]
   },
   "dwc_baseline_obstetric_history": {
@@ -12856,6 +13517,13 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `sutika_paricharya_status_id` references `sutika_paricharya_plan_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "obstetric",
+      "recorded"
     ]
   },
   "dwc.dwc_baseline_sutika_paricharya": {
@@ -12975,6 +13643,13 @@
       "Foreign key `sutika_paricharya_status_id` references `sutika_paricharya_plan_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "care",
+      "history",
+      "paricharya",
+      "postpartum",
+      "sutika"
     ]
   },
   "dwc_baseline_sutika_paricharya": {
@@ -13094,6 +13769,13 @@
       "Foreign key `sutika_paricharya_status_id` references `sutika_paricharya_plan_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "care",
+      "history",
+      "paricharya",
+      "postpartum",
+      "sutika"
     ]
   },
   "dwc.dwc_baseline_sexual_history": {
@@ -13215,6 +13897,13 @@
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `abnormal_symptoms_female_id` references `female_sexual_symptom_master`(`id`)",
       "Foreign key `gradation_id` references `sexual_history_gradation_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "recorded",
+      "sexual"
     ]
   },
   "dwc_baseline_sexual_history": {
@@ -13336,6 +14025,13 @@
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `abnormal_symptoms_female_id` references `female_sexual_symptom_master`(`id`)",
       "Foreign key `gradation_id` references `sexual_history_gradation_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "initial",
+      "intake",
+      "recorded",
+      "sexual"
     ]
   },
   "dwc.dwc_baseline_iui_history": {
@@ -13454,6 +14150,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "fertility",
+      "history",
+      "iui",
+      "treatment"
     ]
   },
   "dwc_baseline_iui_history": {
@@ -13572,6 +14274,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "fertility",
+      "history",
+      "iui",
+      "treatment"
     ]
   },
   "dwc.dwc_baseline_ivf_history": {
@@ -13690,6 +14398,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "fertility",
+      "history",
+      "ivf",
+      "treatment"
     ]
   },
   "dwc_baseline_ivf_history": {
@@ -13808,6 +14522,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "fertility",
+      "history",
+      "ivf",
+      "treatment"
     ]
   },
   "dwc.dwc_visit_surgery": {
@@ -13986,6 +14706,11 @@
       "Foreign key `surgery_id` references `surgery_master`(`id`)",
       "Foreign key `surgical_outcome_id` references `surgical_outcome_master`(`id`)",
       "Foreign key `indication_id` references `surgery_indication_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "records",
+      "surgery"
     ]
   },
   "dwc_visit_surgery": {
@@ -14164,6 +14889,11 @@
       "Foreign key `surgery_id` references `surgery_master`(`id`)",
       "Foreign key `surgical_outcome_id` references `surgical_outcome_master`(`id`)",
       "Foreign key `indication_id` references `surgery_indication_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "records",
+      "surgery"
     ]
   },
   "dwc.dwc_visit_medicine": {
@@ -14362,6 +15092,12 @@
       "Foreign key `frequency_id` references `medicine_frequency_master`(`id`)",
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)",
       "Foreign key `side_effect_id` references `medicine_side_effect_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "medicine",
+      "medicines",
+      "prescribed"
     ]
   },
   "dwc_visit_medicine": {
@@ -14560,6 +15296,12 @@
       "Foreign key `frequency_id` references `medicine_frequency_master`(`id`)",
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)",
       "Foreign key `side_effect_id` references `medicine_side_effect_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "medicine",
+      "medicines",
+      "prescribed"
     ]
   },
   "dwc.dwc_visit_other_pathies": {
@@ -14663,6 +15405,14 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "other",
+      "pathies",
+      "pathy",
+      "records",
+      "therapy"
     ]
   },
   "dwc_visit_other_pathies": {
@@ -14766,6 +15516,14 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "other",
+      "pathies",
+      "pathy",
+      "records",
+      "therapy"
     ]
   },
   "dwc.dwc_visit_chemo_radiation": {
@@ -14996,6 +15754,14 @@
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)",
       "Foreign key `route_id` references `route_master`(`id`)",
       "Foreign key `response_id` references `chemo_radiation_response_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemo",
+      "chemotherapy",
+      "follow",
+      "radiation",
+      "records"
     ]
   },
   "dwc_visit_chemo_radiation": {
@@ -15226,6 +15992,14 @@
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)",
       "Foreign key `route_id` references `route_master`(`id`)",
       "Foreign key `response_id` references `chemo_radiation_response_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemo",
+      "chemotherapy",
+      "follow",
+      "radiation",
+      "records"
     ]
   },
   "dwc.dwc_visit_admission_records": {
@@ -15361,6 +16135,11 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "admission",
+      "follow",
+      "records"
     ]
   },
   "dwc_visit_admission_records": {
@@ -15496,6 +16275,11 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "admission",
+      "follow",
+      "records"
     ]
   },
   "dwc.dwc_visit_intervisit_reason": {
@@ -15608,6 +16392,13 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `reason_id` references `intervisit_reason_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "inter",
+      "intervisit",
+      "reason",
+      "records"
     ]
   },
   "dwc_visit_intervisit_reason": {
@@ -15720,6 +16511,13 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `reason_id` references `intervisit_reason_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "inter",
+      "intervisit",
+      "reason",
+      "records"
     ]
   },
   "dwc.dwc_visit_menstrual_history": {
@@ -15871,6 +16669,11 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "history",
+      "menstrual"
     ]
   },
   "dwc_visit_menstrual_history": {
@@ -16022,6 +16825,11 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "history",
+      "menstrual"
     ]
   },
   "dwc.dwc_visit_menstrual_cycle": {
@@ -16158,6 +16966,12 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `cycle_detail_id` references `cycle_details_master`(`id`)"
+    ],
+    "keywords": [
+      "cycle",
+      "details",
+      "follow",
+      "menstrual"
     ]
   },
   "dwc_visit_menstrual_cycle": {
@@ -16294,6 +17108,12 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `cycle_detail_id` references `cycle_details_master`(`id`)"
+    ],
+    "keywords": [
+      "cycle",
+      "details",
+      "follow",
+      "menstrual"
     ]
   },
   "dwc.dwc_visit_anc": {
@@ -16534,6 +17354,13 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `confirmation_method_id` references `pregnancy_confirmation_method_master`(`id`)"
+    ],
+    "keywords": [
+      "anc",
+      "antenatal",
+      "care",
+      "follow",
+      "records"
     ]
   },
   "dwc_visit_anc": {
@@ -16774,6 +17601,13 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `confirmation_method_id` references `pregnancy_confirmation_method_master`(`id`)"
+    ],
+    "keywords": [
+      "anc",
+      "antenatal",
+      "care",
+      "follow",
+      "records"
     ]
   },
   "dwc.dwc_visit_pnc": {
@@ -16953,6 +17787,13 @@
       "Foreign key `baby_gender_id` references `baby_gender_master`(`id`)",
       "Foreign key `breastmilk_ejection_id` references `breastmilk_ejection_master`(`id`)",
       "Foreign key `baby_latching_id` references `baby_latching_master`(`id`)"
+    ],
+    "keywords": [
+      "care",
+      "follow",
+      "pnc",
+      "postnatal",
+      "records"
     ]
   },
   "dwc_visit_pnc": {
@@ -17132,6 +17973,13 @@
       "Foreign key `baby_gender_id` references `baby_gender_master`(`id`)",
       "Foreign key `breastmilk_ejection_id` references `breastmilk_ejection_master`(`id`)",
       "Foreign key `baby_latching_id` references `baby_latching_master`(`id`)"
+    ],
+    "keywords": [
+      "care",
+      "follow",
+      "pnc",
+      "postnatal",
+      "records"
     ]
   },
   "dwc.dwc_visit_recommended_tests": {
@@ -17291,6 +18139,13 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "diagnostic",
+      "follow",
+      "lab",
+      "recommended",
+      "tests"
     ]
   },
   "dwc_visit_recommended_tests": {
@@ -17450,6 +18305,13 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "diagnostic",
+      "follow",
+      "lab",
+      "recommended",
+      "tests"
     ]
   },
   "dwc.dwc_visit_physician_comment": {
@@ -17569,6 +18431,12 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "comment",
+      "comments",
+      "follow",
+      "physician"
     ]
   },
   "dwc_visit_physician_comment": {
@@ -17688,6 +18556,12 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "comment",
+      "comments",
+      "follow",
+      "physician"
     ]
   },
   "dwc.dwc_visit_next_follow_up": {
@@ -17816,6 +18690,12 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `next_follow_up_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "details",
+      "follow",
+      "next",
+      "scheduled"
     ]
   },
   "dwc_visit_next_follow_up": {
@@ -17944,6 +18824,12 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `next_follow_up_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "details",
+      "follow",
+      "next",
+      "scheduled"
     ]
   },
   "dwc.dwc_visit_consent": {
@@ -18088,6 +18974,12 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `consent_form_id` references `consent_form_master`(`id`)"
+    ],
+    "keywords": [
+      "consent",
+      "follow",
+      "patient",
+      "records"
     ]
   },
   "dwc_visit_consent": {
@@ -18232,6 +19124,12 @@
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)",
       "Foreign key `consent_form_id` references `consent_form_master`(`id`)"
+    ],
+    "keywords": [
+      "consent",
+      "follow",
+      "patient",
+      "records"
     ]
   },
   "rac.rac_baseline_personal_medical_details": {
@@ -18366,6 +19264,16 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `marital_status_id` references `marital_status_master`(`id`)",
       "Foreign key `consanguineous_id` references `consanguineous_master`(`id`)"
+    ],
+    "keywords": [
+      "allergies",
+      "details",
+      "marital",
+      "medical",
+      "oncology",
+      "personal",
+      "remarks",
+      "status"
     ]
   },
   "rac_baseline_personal_medical_details": {
@@ -18500,6 +19408,16 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `marital_status_id` references `marital_status_master`(`id`)",
       "Foreign key `consanguineous_id` references `consanguineous_master`(`id`)"
+    ],
+    "keywords": [
+      "allergies",
+      "details",
+      "marital",
+      "medical",
+      "oncology",
+      "personal",
+      "remarks",
+      "status"
     ]
   },
   "rac.rac_baseline_surgical_history": {
@@ -18643,6 +19561,11 @@
       "Foreign key `surgery_id` references `surgery_master`(`id`)",
       "Foreign key `surgical_outcome_id` references `surgical_outcome_master`(`id`)",
       "Foreign key `indication_id` references `surgery_indication_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "oncology",
+      "surgical"
     ]
   },
   "rac_baseline_surgical_history": {
@@ -18786,6 +19709,11 @@
       "Foreign key `surgery_id` references `surgery_master`(`id`)",
       "Foreign key `surgical_outcome_id` references `surgical_outcome_master`(`id`)",
       "Foreign key `indication_id` references `surgery_indication_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "oncology",
+      "surgical"
     ]
   },
   "rac.rac_baseline_menstrual_history": {
@@ -18926,6 +19854,11 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "menstrual",
+      "oncology"
     ]
   },
   "rac_baseline_menstrual_history": {
@@ -19066,6 +19999,11 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "menstrual",
+      "oncology"
     ]
   },
   "rac.rac_baseline_menstrual_cycle": {
@@ -19193,6 +20131,12 @@
       "Foreign key `cycle_details_id` references `cycle_details_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "cycle",
+      "details",
+      "menstrual",
+      "oncology"
     ]
   },
   "rac_baseline_menstrual_cycle": {
@@ -19320,6 +20264,12 @@
       "Foreign key `cycle_details_id` references `cycle_details_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "cycle",
+      "details",
+      "menstrual",
+      "oncology"
     ]
   },
   "rac.rac_baseline_obstetric_summary": {
@@ -19444,6 +20394,11 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "obstetric",
+      "oncology",
+      "summary"
     ]
   },
   "rac_baseline_obstetric_summary": {
@@ -19568,6 +20523,11 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "obstetric",
+      "oncology",
+      "summary"
     ]
   },
   "rac.rac_baseline_obstetric_history": {
@@ -19711,6 +20671,11 @@
       "Foreign key `mode_of_delivery_id` references `mode_of_delivery_master`(`id`)",
       "Foreign key `pregnancy_duration_id` references `pregnancy_duration_master`(`id`)",
       "Foreign key `sutika_paricharya_plan_id` references `sutika_paricharya_plan_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "obstetric",
+      "oncology"
     ]
   },
   "rac_baseline_obstetric_history": {
@@ -19854,6 +20819,11 @@
       "Foreign key `mode_of_delivery_id` references `mode_of_delivery_master`(`id`)",
       "Foreign key `pregnancy_duration_id` references `pregnancy_duration_master`(`id`)",
       "Foreign key `sutika_paricharya_plan_id` references `sutika_paricharya_plan_master`(`id`)"
+    ],
+    "keywords": [
+      "history",
+      "obstetric",
+      "oncology"
     ]
   },
   "rac.rac_baseline_current_medicines": {
@@ -20032,6 +21002,12 @@
       "Foreign key `strength_unit_id` references `medicine_unit_master`(`id`)",
       "Foreign key `frequency_id` references `medicine_frequency_master`(`id`)",
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)"
+    ],
+    "keywords": [
+      "current",
+      "medications",
+      "medicines",
+      "oncology"
     ]
   },
   "rac_baseline_current_medicines": {
@@ -20210,6 +21186,12 @@
       "Foreign key `strength_unit_id` references `medicine_unit_master`(`id`)",
       "Foreign key `frequency_id` references `medicine_frequency_master`(`id`)",
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)"
+    ],
+    "keywords": [
+      "current",
+      "medications",
+      "medicines",
+      "oncology"
     ]
   },
   "rac.rac_baseline_other_pathies": {
@@ -20302,6 +21284,14 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "oncology",
+      "other",
+      "pathies",
+      "pathy",
+      "records",
+      "therapy"
     ]
   },
   "rac_baseline_other_pathies": {
@@ -20394,6 +21384,14 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "oncology",
+      "other",
+      "pathies",
+      "pathy",
+      "records",
+      "therapy"
     ]
   },
   "rac.rac_baseline_chemotherapy_radiation": {
@@ -20613,6 +21611,13 @@
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)",
       "Foreign key `route_id` references `route_master`(`id`)",
       "Foreign key `response_id` references `chemo_radiation_response_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemotherapy",
+      "history",
+      "oncology",
+      "radiation"
     ]
   },
   "rac_baseline_chemotherapy_radiation": {
@@ -20832,6 +21837,13 @@
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)",
       "Foreign key `route_id` references `route_master`(`id`)",
       "Foreign key `response_id` references `chemo_radiation_response_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemotherapy",
+      "history",
+      "oncology",
+      "radiation"
     ]
   },
   "rac.rac_visit_surgeries": {
@@ -20984,6 +21996,13 @@
       "Foreign key `surgery_id` references `surgery_master`(`id`)",
       "Foreign key `surgical_outcome_id` references `surgical_outcome_master`(`id`)",
       "Foreign key `indication_id` references `surgery_indication_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "oncology",
+      "records",
+      "surgeries",
+      "surgery"
     ]
   },
   "rac_visit_surgeries": {
@@ -21136,6 +22155,13 @@
       "Foreign key `surgery_id` references `surgery_master`(`id`)",
       "Foreign key `surgical_outcome_id` references `surgical_outcome_master`(`id`)",
       "Foreign key `indication_id` references `surgery_indication_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "oncology",
+      "records",
+      "surgeries",
+      "surgery"
     ]
   },
   "rac.rac_visit_current_medicines": {
@@ -21323,6 +22349,13 @@
       "Foreign key `strength_unit_id` references `medicine_unit_master`(`id`)",
       "Foreign key `frequency_id` references `medicine_frequency_master`(`id`)",
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)"
+    ],
+    "keywords": [
+      "current",
+      "follow",
+      "medications",
+      "medicines",
+      "oncology"
     ]
   },
   "rac_visit_current_medicines": {
@@ -21510,6 +22543,13 @@
       "Foreign key `strength_unit_id` references `medicine_unit_master`(`id`)",
       "Foreign key `frequency_id` references `medicine_frequency_master`(`id`)",
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)"
+    ],
+    "keywords": [
+      "current",
+      "follow",
+      "medications",
+      "medicines",
+      "oncology"
     ]
   },
   "rac.rac_visit_other_pathies": {
@@ -21611,6 +22651,15 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "oncology",
+      "other",
+      "pathies",
+      "pathy",
+      "records",
+      "therapy"
     ]
   },
   "rac_visit_other_pathies": {
@@ -21712,6 +22761,15 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "oncology",
+      "other",
+      "pathies",
+      "pathy",
+      "records",
+      "therapy"
     ]
   },
   "rac.rac_visit_chemotherapy_radiation": {
@@ -21940,6 +22998,14 @@
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)",
       "Foreign key `route_id` references `route_master`(`id`)",
       "Foreign key `response_id` references `chemo_radiation_response_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemotherapy",
+      "follow",
+      "oncology",
+      "radiation",
+      "records"
     ]
   },
   "rac_visit_chemotherapy_radiation": {
@@ -22168,6 +23234,14 @@
       "Foreign key `duration_unit_id` references `duration_unit_master`(`id`)",
       "Foreign key `route_id` references `route_master`(`id`)",
       "Foreign key `response_id` references `chemo_radiation_response_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemotherapy",
+      "follow",
+      "oncology",
+      "radiation",
+      "records"
     ]
   },
   "rac.rac_visit_admission_records": {
@@ -22301,6 +23375,12 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "admission",
+      "follow",
+      "oncology",
+      "records"
     ]
   },
   "rac_visit_admission_records": {
@@ -22434,6 +23514,12 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "admission",
+      "follow",
+      "oncology",
+      "records"
     ]
   },
   "rac.rac_visit_intervisit_reason": {
@@ -22546,6 +23632,14 @@
       "Foreign key `reason_id` references `intervisit_reason_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "inter",
+      "intervisit",
+      "oncology",
+      "reason",
+      "records"
     ]
   },
   "rac_visit_intervisit_reason": {
@@ -22658,6 +23752,14 @@
       "Foreign key `reason_id` references `intervisit_reason_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "inter",
+      "intervisit",
+      "oncology",
+      "reason",
+      "records"
     ]
   },
   "rac.rac_visit_menstrual_history": {
@@ -22809,6 +23911,12 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "history",
+      "menstrual",
+      "oncology"
     ]
   },
   "rac_visit_menstrual_history": {
@@ -22960,6 +24068,12 @@
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "history",
+      "menstrual",
+      "oncology"
     ]
   },
   "rac.rac_visit_menstrual_cycle": {
@@ -23096,6 +24210,13 @@
       "Foreign key `cycle_details_id` references `cycle_details_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "cycle",
+      "details",
+      "follow",
+      "menstrual",
+      "oncology"
     ]
   },
   "rac_visit_menstrual_cycle": {
@@ -23232,6 +24353,13 @@
       "Foreign key `cycle_details_id` references `cycle_details_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "cycle",
+      "details",
+      "follow",
+      "menstrual",
+      "oncology"
     ]
   },
   "rac.rac_visit_recommended_biochemical_tests": {
@@ -23357,6 +24485,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "biochemical",
+      "follow",
+      "oncology",
+      "recommended",
+      "tests"
     ]
   },
   "rac_visit_recommended_biochemical_tests": {
@@ -23482,6 +24617,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "biochemical",
+      "follow",
+      "oncology",
+      "recommended",
+      "tests"
     ]
   },
   "rac.rac_visit_recommended_imaging_tests": {
@@ -23607,6 +24749,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "imaging",
+      "oncology",
+      "recommended",
+      "tests"
     ]
   },
   "rac_visit_recommended_imaging_tests": {
@@ -23732,6 +24881,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "imaging",
+      "oncology",
+      "recommended",
+      "tests"
     ]
   },
   "rac.rac_visit_physician_comment": {
@@ -23849,6 +25005,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "comment",
+      "comments",
+      "follow",
+      "oncology",
+      "physician"
     ]
   },
   "rac_visit_physician_comment": {
@@ -23966,6 +25129,13 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)"
+    ],
+    "keywords": [
+      "comment",
+      "comments",
+      "follow",
+      "oncology",
+      "physician"
     ]
   },
   "rac.rac_visit_next_follow_up": {
@@ -24092,6 +25262,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `next_follow_up_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "next",
+      "oncology",
+      "scheduled"
     ]
   },
   "rac_visit_next_follow_up": {
@@ -24218,6 +25394,12 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `next_follow_up_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "follow",
+      "next",
+      "oncology",
+      "scheduled"
     ]
   },
   "rac.rac_visit_consent": {
@@ -24344,6 +25526,13 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `consent_form_id` references `consent_form_master`(`id`)"
+    ],
+    "keywords": [
+      "consent",
+      "follow",
+      "oncology",
+      "patient",
+      "records"
     ]
   },
   "rac_visit_consent": {
@@ -24470,6 +25659,13 @@
       "Foreign key `patient_id` references `patient_master`(`id`)",
       "Foreign key `visit_id` references `rac_visit_master`(`id`)",
       "Foreign key `consent_form_id` references `consent_form_master`(`id`)"
+    ],
+    "keywords": [
+      "consent",
+      "follow",
+      "oncology",
+      "patient",
+      "records"
     ]
   },
   "marital_status_master": {
@@ -24561,6 +25757,18 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "divorced",
+      "lookup",
+      "marital",
+      "married",
+      "separated",
+      "single",
+      "status",
+      "statuses",
+      "table",
+      "widowed"
     ]
   },
   "surgery_master": {
@@ -24652,6 +25860,13 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "lookup",
+      "procedures",
+      "surgery",
+      "surgical",
+      "table"
     ]
   },
   "medicine_generic_master": {
@@ -24743,6 +25958,13 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "generic",
+      "lookup",
+      "medicine",
+      "names",
+      "table"
     ]
   },
   "medicine_brand_master": {
@@ -24843,6 +26065,13 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `medicine_generic_id` references `medicine_generic_master`(`id`)"
+    ],
+    "keywords": [
+      "brand",
+      "lookup",
+      "medicine",
+      "names",
+      "table"
     ]
   },
   "symptom_master": {
@@ -24934,6 +26163,13 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "clinical",
+      "lookup",
+      "symptom",
+      "symptoms",
+      "table"
     ]
   },
   "organ_master": {
@@ -25025,6 +26261,13 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "body",
+      "lookup",
+      "organ",
+      "organs",
+      "table"
     ]
   },
   "therapy_pathy_master": {
@@ -25116,6 +26359,13 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "lookup",
+      "pathy",
+      "table",
+      "therapy",
+      "types"
     ]
   },
   "intervisit_reason_master": {
@@ -25209,10 +26459,18 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "inter",
+      "intervisit",
+      "lookup",
+      "reason",
+      "reasons",
+      "table"
     ]
   },
   "agni_vikriti_master": {
-    "description": "Stores data for Agni Vikriti Master (Schema: public).",
+    "description": "Defines types of digestive imbalances with unique identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -25298,10 +26556,23 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "agni",
+      "and",
+      "defines",
+      "descriptions",
+      "digestive",
+      "identifiers",
+      "imbalances",
+      "types",
+      "unique",
+      "vikriti",
+      "with"
     ]
   },
   "avastha_master": {
-    "description": "Stores data for Avastha Master (Schema: public).",
+    "description": "Categorizes stages of health or disease with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -25387,10 +26658,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "avastha",
+      "categorizes",
+      "descriptions",
+      "disease",
+      "health",
+      "identifiers",
+      "stages",
+      "with"
     ]
   },
   "avayava_drushti_master": {
-    "description": "Stores data for Avayava Drushti Master (Schema: public).",
+    "description": "Details observations related to body parts with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -25476,10 +26758,23 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "avayava",
+      "body",
+      "descriptions",
+      "details",
+      "drushti",
+      "identifiers",
+      "observations",
+      "parts",
+      "related",
+      "with"
     ]
   },
   "ayurvedic_nidan_master": {
-    "description": "Stores data for Ayurvedic Nidan Master (Schema: public).",
+    "description": "Lists Ayurvedic diagnostic methods with unique identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -25565,10 +26860,22 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "ayurvedic",
+      "descriptions",
+      "diagnostic",
+      "identifiers",
+      "lists",
+      "methods",
+      "nidan",
+      "unique",
+      "with"
     ]
   },
   "baby_gender_master": {
-    "description": "Stores data for Baby Gender Master (Schema: public).",
+    "description": "Specifies gender options for newborns with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -25656,10 +26963,22 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "baby",
+      "descriptions",
+      "for",
+      "gender",
+      "identifiers",
+      "newborns",
+      "options",
+      "specifies",
+      "with"
     ]
   },
   "baby_latching_master": {
-    "description": "Stores data for Baby Latching Master (Schema: public).",
+    "description": "Describes latching techniques for breastfeeding with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -25747,10 +27066,22 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "baby",
+      "breastfeeding",
+      "describes",
+      "descriptions",
+      "for",
+      "identifiers",
+      "latching",
+      "techniques",
+      "with"
     ]
   },
   "breastmilk_ejection_master": {
-    "description": "Stores data for Breastmilk Ejection Master (Schema: public).",
+    "description": "Details mechanisms of breastmilk ejection with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -25838,10 +27169,20 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "breastmilk",
+      "descriptions",
+      "details",
+      "ejection",
+      "identifiers",
+      "mechanisms",
+      "with"
     ]
   },
   "chemo_radiation_brand_master": {
-    "description": "Stores data for Chemo Radiation Brand Master (Schema: public).",
+    "description": "Catalogs brands of chemotherapy and radiation drugs with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -25938,10 +27279,23 @@
       "Foreign key `drug_regimen_id` references `drug_regimen_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "brand",
+      "brands",
+      "catalogs",
+      "chemo",
+      "chemotherapy",
+      "descriptions",
+      "drugs",
+      "identifiers",
+      "radiation",
+      "with"
     ]
   },
   "chemo_radiation_response_master": {
-    "description": "Stores data for Chemo Radiation Response Master (Schema: public).",
+    "description": "Records responses to chemotherapy and radiation treatments with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26036,10 +27390,23 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `chemotherapy_radiation_id` references `chemotherapy_radiation_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemo",
+      "chemotherapy",
+      "descriptions",
+      "identifiers",
+      "radiation",
+      "records",
+      "response",
+      "responses",
+      "treatments",
+      "with"
     ]
   },
   "chemotherapy_radiation_master": {
-    "description": "Stores data for Chemotherapy Radiation Master (Schema: public).",
+    "description": "Lists chemotherapy and radiation treatment types with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26125,10 +27492,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemotherapy",
+      "descriptions",
+      "identifiers",
+      "lists",
+      "radiation",
+      "treatment",
+      "types",
+      "with"
     ]
   },
   "clinic_master": {
-    "description": "Stores data for Clinic Master (Schema: public).",
+    "description": "Contains clinic details including name, contact, and address.",
     "columns": [
       {
         "name": "id",
@@ -26213,10 +27591,19 @@
     ],
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)"
+    ],
+    "keywords": [
+      "address",
+      "and",
+      "contact",
+      "contains",
+      "details",
+      "including",
+      "name"
     ]
   },
   "clinical_response_master": {
-    "description": "Stores data for Clinical Response Master (Schema: public).",
+    "description": "Documents clinical responses to treatments with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26304,10 +27691,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "clinical",
+      "descriptions",
+      "documents",
+      "identifiers",
+      "response",
+      "responses",
+      "treatments",
+      "with"
     ]
   },
   "comorbidity_complication_master": {
-    "description": "Stores data for Comorbidity Complication Master (Schema: public).",
+    "description": "Identifies comorbidities and complications with unique identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26393,10 +27791,22 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "comorbidities",
+      "comorbidity",
+      "complication",
+      "complications",
+      "descriptions",
+      "identifiers",
+      "identifies",
+      "unique",
+      "with"
     ]
   },
   "consanguineous_master": {
-    "description": "Stores data for Consanguineous Master (Schema: public).",
+    "description": "Defines types of consanguinity with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26482,10 +27892,20 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "consanguineous",
+      "consanguinity",
+      "defines",
+      "descriptions",
+      "identifiers",
+      "types",
+      "with"
     ]
   },
   "consent_form_master": {
-    "description": "Stores data for Consent Form Master (Schema: public).",
+    "description": "Stores consent form details including templates and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26579,10 +27999,20 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "consent",
+      "descriptions",
+      "details",
+      "form",
+      "including",
+      "stores",
+      "templates"
     ]
   },
   "cycle_details_master": {
-    "description": "Stores data for Cycle Details Master (Schema: public).",
+    "description": "Describes cycles of treatment or observation with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26670,10 +28100,22 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "cycle",
+      "cycles",
+      "describes",
+      "descriptions",
+      "details",
+      "identifiers",
+      "observation",
+      "treatment",
+      "with"
     ]
   },
   "delivery_onset_type_master": {
-    "description": "Stores data for Delivery Onset Type Master (Schema: public).",
+    "description": "Categorizes types of delivery onset with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26761,10 +28203,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categorizes",
+      "delivery",
+      "descriptions",
+      "identifiers",
+      "onset",
+      "type",
+      "types",
+      "with"
     ]
   },
   "dhatu_drushti_master": {
-    "description": "Stores data for Dhatu Drushti Master (Schema: public).",
+    "description": "Details observations related to body tissues with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26850,10 +28303,23 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "body",
+      "descriptions",
+      "details",
+      "dhatu",
+      "drushti",
+      "identifiers",
+      "observations",
+      "related",
+      "tissues",
+      "with"
     ]
   },
   "dosha_drushti_master": {
-    "description": "Stores data for Dosha Drushti Master (Schema: public).",
+    "description": "Describes observations related to doshas with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -26939,10 +28405,22 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "describes",
+      "descriptions",
+      "dosha",
+      "doshas",
+      "drushti",
+      "identifiers",
+      "observations",
+      "related",
+      "with"
     ]
   },
   "drug_regimen_master": {
-    "description": "Stores data for Drug Regimen Master (Schema: public).",
+    "description": "Lists drug regimens for chemotherapy and radiation with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27037,10 +28515,23 @@
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `chemotherapy_radiation_id` references `chemotherapy_radiation_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "chemotherapy",
+      "descriptions",
+      "drug",
+      "for",
+      "identifiers",
+      "lists",
+      "radiation",
+      "regimen",
+      "regimens",
+      "with"
     ]
   },
   "duration_unit_master": {
-    "description": "Stores data for Duration Unit Master (Schema: public).",
+    "description": "Defines units of duration measurement with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27126,10 +28617,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "defines",
+      "descriptions",
+      "duration",
+      "identifiers",
+      "measurement",
+      "unit",
+      "units",
+      "with"
     ]
   },
   "family_relation_master": {
-    "description": "Stores data for Family Relation Master (Schema: public).",
+    "description": "Categorizes family relationships with unique identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27215,10 +28717,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categorizes",
+      "descriptions",
+      "family",
+      "identifiers",
+      "relation",
+      "relationships",
+      "unique",
+      "with"
     ]
   },
   "family_type_master": {
-    "description": "Stores data for Family Type Master (Schema: public).",
+    "description": "Defines types of family structures with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27306,10 +28819,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "defines",
+      "descriptions",
+      "family",
+      "identifiers",
+      "structures",
+      "type",
+      "types",
+      "with"
     ]
   },
   "female_sexual_symptom_master": {
-    "description": "Stores data for Female Sexual Symptom Master (Schema: public).",
+    "description": "Documents female sexual symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27397,10 +28921,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "documents",
+      "female",
+      "identifiers",
+      "sexual",
+      "symptom",
+      "symptoms",
+      "with"
     ]
   },
   "gestation_unit_master": {
-    "description": "Stores data for Gestation Unit Master (Schema: public).",
+    "description": "Defines units of gestation measurement with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27488,10 +29023,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "defines",
+      "descriptions",
+      "gestation",
+      "identifiers",
+      "measurement",
+      "unit",
+      "units",
+      "with"
     ]
   },
   "house_atmosphere_master": {
-    "description": "Stores data for House Atmosphere Master (Schema: public).",
+    "description": "Describes household atmospheres with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27579,10 +29125,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "atmosphere",
+      "atmospheres",
+      "describes",
+      "descriptions",
+      "house",
+      "household",
+      "identifiers",
+      "with"
     ]
   },
   "mala_drushti_master": {
-    "description": "Stores data for Mala Drushti Master (Schema: public).",
+    "description": "Details observations related to excretory products with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27668,10 +29225,23 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "details",
+      "drushti",
+      "excretory",
+      "identifiers",
+      "mala",
+      "observations",
+      "products",
+      "related",
+      "with"
     ]
   },
   "male_sexual_symptom_master": {
-    "description": "Stores data for Male Sexual Symptom Master (Schema: public).",
+    "description": "Documents male sexual symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27759,10 +29329,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "documents",
+      "identifiers",
+      "male",
+      "sexual",
+      "symptom",
+      "symptoms",
+      "with"
     ]
   },
   "medicine_form_master": {
-    "description": "Stores data for Medicine Form Master (Schema: public).",
+    "description": "Categorizes forms of medicine with unique identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27848,10 +29429,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categorizes",
+      "descriptions",
+      "form",
+      "forms",
+      "identifiers",
+      "medicine",
+      "unique",
+      "with"
     ]
   },
   "medicine_frequency_master": {
-    "description": "Stores data for Medicine Frequency Master (Schema: public).",
+    "description": "Defines frequency of medication administration with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -27937,10 +29529,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "administration",
+      "and",
+      "defines",
+      "descriptions",
+      "frequency",
+      "identifiers",
+      "medication",
+      "medicine",
+      "with"
     ]
   },
   "medicine_side_effect_master": {
-    "description": "Stores data for Medicine Side Effect Master (Schema: public).",
+    "description": "Lists potential side effects of medications with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -28026,10 +29629,23 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "effect",
+      "effects",
+      "identifiers",
+      "lists",
+      "medications",
+      "medicine",
+      "potential",
+      "side",
+      "with"
     ]
   },
   "medicine_unit_master": {
-    "description": "Stores data for Medicine Unit Master (Schema: public).",
+    "description": "Defines units of medicine measurement with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -28115,10 +29731,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "defines",
+      "descriptions",
+      "identifiers",
+      "measurement",
+      "medicine",
+      "unit",
+      "units",
+      "with"
     ]
   },
   "mode_of_delivery_master": {
-    "description": "Stores data for Mode Of Delivery Master (Schema: public).",
+    "description": "Categorizes modes of delivery with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -28204,10 +29831,20 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categorizes",
+      "delivery",
+      "descriptions",
+      "identifiers",
+      "mode",
+      "modes",
+      "with"
     ]
   },
   "multiple_pregnancy_type_master": {
-    "description": "Stores data for Multiple Pregnancy Type Master (Schema: public).",
+    "description": "Defines types of multiple pregnancies with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -28295,10 +29932,22 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "defines",
+      "descriptions",
+      "identifiers",
+      "multiple",
+      "pregnancies",
+      "pregnancy",
+      "type",
+      "types",
+      "with"
     ]
   },
   "oja_vikriti_master": {
-    "description": "Stores data for Oja Vikriti Master (Schema: public).",
+    "description": "Describes types of vitality imbalances with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -28384,10 +30033,22 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "describes",
+      "descriptions",
+      "identifiers",
+      "imbalances",
+      "oja",
+      "types",
+      "vikriti",
+      "vitality",
+      "with"
     ]
   },
   "panchakarma_procedure_master": {
-    "description": "Stores data for Panchakarma Procedure Master (Schema: public).",
+    "description": "Lists Panchakarma procedures with unique identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -28475,10 +30136,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "identifiers",
+      "lists",
+      "panchakarma",
+      "procedure",
+      "procedures",
+      "unique",
+      "with"
     ]
   },
   "parent_lineage_master": {
-    "description": "Stores data for Parent Lineage Master (Schema: public).",
+    "description": "Documents parental lineage details with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -28564,10 +30236,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "details",
+      "documents",
+      "identifiers",
+      "lineage",
+      "parent",
+      "parental",
+      "with"
     ]
   },
   "physician_profile": {
-    "description": "Stores data for Physician Profile (Schema: public).",
+    "description": "Contains detailed profiles of physicians including qualifications and registration information.",
     "columns": [
       {
         "name": "id",
@@ -28583,14 +30266,6 @@
         "nullable": true,
         "pk": false,
         "fk": true,
-        "unique": false
-      },
-      {
-        "name": "photo",
-        "type": "STRING",
-        "nullable": true,
-        "pk": false,
-        "fk": false,
         "unique": false
       },
       {
@@ -28860,10 +30535,23 @@
     ],
     "relationships": [
       "Foreign key `user_id` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "contains",
+      "detailed",
+      "including",
+      "information",
+      "physician",
+      "physicians",
+      "profile",
+      "profiles",
+      "qualifications",
+      "registration"
     ]
   },
   "pregnancy_confirmation_method_master": {
-    "description": "Stores data for Pregnancy Confirmation Method Master (Schema: public).",
+    "description": "Categorizes methods for confirming pregnancy with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -28951,10 +30639,23 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categorizes",
+      "confirmation",
+      "confirming",
+      "descriptions",
+      "for",
+      "identifiers",
+      "method",
+      "methods",
+      "pregnancy",
+      "with"
     ]
   },
   "pregnancy_duration_master": {
-    "description": "Stores data for Pregnancy Duration Master (Schema: public).",
+    "description": "Defines units of pregnancy duration measurement with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29040,10 +30741,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "defines",
+      "descriptions",
+      "duration",
+      "identifiers",
+      "measurement",
+      "pregnancy",
+      "units",
+      "with"
     ]
   },
   "route_master": {
-    "description": "Stores data for Route Master (Schema: public).",
+    "description": "Categorizes routes of medication administration with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29129,10 +30841,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "administration",
+      "and",
+      "categorizes",
+      "descriptions",
+      "identifiers",
+      "medication",
+      "route",
+      "routes",
+      "with"
     ]
   },
   "sexual_history_gradation_master": {
-    "description": "Stores data for Sexual History Gradation Master (Schema: public).",
+    "description": "Documents gradations of sexual history with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29220,10 +30943,21 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "documents",
+      "gradation",
+      "gradations",
+      "history",
+      "identifiers",
+      "sexual",
+      "with"
     ]
   },
   "srotas_drushti_master": {
-    "description": "Stores data for Srotas Drushti Master (Schema: public).",
+    "description": "Details observations related to bodily channels with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29309,10 +31043,23 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "bodily",
+      "channels",
+      "descriptions",
+      "details",
+      "drushti",
+      "identifiers",
+      "observations",
+      "related",
+      "srotas",
+      "with"
     ]
   },
   "subjective_prognosis_master": {
-    "description": "Stores data for Subjective Prognosis Master (Schema: public).",
+    "description": "Records subjective prognoses with unique identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29398,10 +31145,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "identifiers",
+      "prognoses",
+      "prognosis",
+      "records",
+      "subjective",
+      "unique",
+      "with"
     ]
   },
   "surgery_indication_master": {
-    "description": "Stores data for Surgery Indication Master (Schema: public).",
+    "description": "Lists indications for surgery with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29487,10 +31245,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "for",
+      "identifiers",
+      "indication",
+      "indications",
+      "lists",
+      "surgery",
+      "with"
     ]
   },
   "surgical_outcome_master": {
-    "description": "Stores data for Surgical Outcome Master (Schema: public).",
+    "description": "Documents outcomes of surgical procedures with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29576,10 +31345,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "documents",
+      "identifiers",
+      "outcome",
+      "outcomes",
+      "procedures",
+      "surgical",
+      "with"
     ]
   },
   "sutika_paricharya_plan_master": {
-    "description": "Stores data for Sutika Paricharya Plan Master (Schema: public).",
+    "description": "Describes postpartum care plans with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29665,10 +31445,23 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "care",
+      "describes",
+      "descriptions",
+      "identifiers",
+      "paricharya",
+      "plan",
+      "plans",
+      "postpartum",
+      "sutika",
+      "with"
     ]
   },
   "symptom_character_master": {
-    "description": "Stores data for Symptom Character Master (Schema: public).",
+    "description": "Categorizes characteristics of symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29754,10 +31547,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categorizes",
+      "character",
+      "characteristics",
+      "descriptions",
+      "identifiers",
+      "symptom",
+      "symptoms",
+      "with"
     ]
   },
   "symptom_frequency_master": {
-    "description": "Stores data for Symptom Frequency Master (Schema: public).",
+    "description": "Defines frequency of symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29843,10 +31647,20 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "defines",
+      "descriptions",
+      "frequency",
+      "identifiers",
+      "symptom",
+      "symptoms",
+      "with"
     ]
   },
   "symptom_grade_master": {
-    "description": "Stores data for Symptom Grade Master (Schema: public).",
+    "description": "Categorizes severity grades of symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -29932,10 +31746,22 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categorizes",
+      "descriptions",
+      "grade",
+      "grades",
+      "identifiers",
+      "severity",
+      "symptom",
+      "symptoms",
+      "with"
     ]
   },
   "symptom_side_site_master": {
-    "description": "Stores data for Symptom Side Site Master (Schema: public).",
+    "description": "Documents locations of symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30021,10 +31847,22 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "documents",
+      "identifiers",
+      "locations",
+      "side",
+      "site",
+      "symptom",
+      "symptoms",
+      "with"
     ]
   },
   "symptom_since_unit_master": {
-    "description": "Stores data for Symptom Since Unit Master (Schema: public).",
+    "description": "Defines units for measuring duration of symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30110,10 +31948,24 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "defines",
+      "descriptions",
+      "duration",
+      "for",
+      "identifiers",
+      "measuring",
+      "since",
+      "symptom",
+      "symptoms",
+      "unit",
+      "units"
     ]
   },
   "symptom_type_master": {
-    "description": "Stores data for Symptom Type Master (Schema: public).",
+    "description": "Categorizes types of symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30199,10 +32051,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categorizes",
+      "descriptions",
+      "identifiers",
+      "symptom",
+      "symptoms",
+      "type",
+      "types",
+      "with"
     ]
   },
   "therapy_response_master": {
-    "description": "Stores data for Therapy Response Master (Schema: public).",
+    "description": "Records responses to therapies with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30288,10 +32151,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "identifiers",
+      "records",
+      "response",
+      "responses",
+      "therapies",
+      "therapy",
+      "with"
     ]
   },
   "timing_master": {
-    "description": "Stores data for Timing Master (Schema: public).",
+    "description": "Defines timing categories for treatments or symptoms with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30377,10 +32251,22 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "categories",
+      "defines",
+      "descriptions",
+      "for",
+      "identifiers",
+      "symptoms",
+      "timing",
+      "treatments",
+      "with"
     ]
   },
   "treatment_response_master": {
-    "description": "Stores data for Treatment Response Master (Schema: public).",
+    "description": "Documents responses to treatments with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30466,10 +32352,21 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "documents",
+      "identifiers",
+      "response",
+      "responses",
+      "treatment",
+      "treatments",
+      "with"
     ]
   },
   "upadhatu_drushti_master": {
-    "description": "Stores data for Upadhatu Drushti Master (Schema: public).",
+    "description": "Details observations related to secondary tissues with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30555,10 +32452,23 @@
     "relationships": [
       "Foreign key `hospital_id` references `hospital_master`(`id`)",
       "Foreign key `clinic_id` references `clinic_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "details",
+      "drushti",
+      "identifiers",
+      "observations",
+      "related",
+      "secondary",
+      "tissues",
+      "upadhatu",
+      "with"
     ]
   },
   "visit_mode_master": {
-    "description": "Stores data for Visit Mode Master (Schema: public).",
+    "description": "Categorizes modes of patient visits with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30617,10 +32527,21 @@
         "unique": false
       }
     ],
-    "relationships": []
+    "relationships": [],
+    "keywords": [
+      "and",
+      "categorizes",
+      "descriptions",
+      "identifiers",
+      "mode",
+      "modes",
+      "patient",
+      "visits",
+      "with"
+    ]
   },
   "weight_gain_loss_master": {
-    "description": "Stores data for Weight Gain Loss Master (Schema: public).",
+    "description": "Documents weight gain or loss details with identifiers and descriptions.",
     "columns": [
       {
         "name": "id",
@@ -30708,6 +32629,114 @@
       "Foreign key `clinic_id` references `clinic_master`(`id`)",
       "Foreign key `created_by` references `user_master`(`id`)",
       "Foreign key `updated_by` references `user_master`(`id`)"
+    ],
+    "keywords": [
+      "and",
+      "descriptions",
+      "details",
+      "documents",
+      "gain",
+      "identifiers",
+      "loss",
+      "weight",
+      "with"
+    ]
+  },
+  "patient_email_contact_master": {
+    "description": "Stores patient email addresses for communication.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "INTEGER",
+        "nullable": false,
+        "pk": true,
+        "fk": false,
+        "unique": false
+      },
+      {
+        "name": "patient_id",
+        "type": "INTEGER",
+        "nullable": false,
+        "pk": false,
+        "fk": true,
+        "unique": false
+      },
+      {
+        "name": "contact_person",
+        "type": "STRING",
+        "nullable": true,
+        "pk": false,
+        "fk": false,
+        "unique": false
+      },
+      {
+        "name": "for_communication",
+        "type": "BOOLEAN",
+        "nullable": false,
+        "pk": false,
+        "fk": false,
+        "unique": false
+      },
+      {
+        "name": "email",
+        "type": "TEXT",
+        "nullable": true,
+        "pk": false,
+        "fk": false,
+        "unique": false
+      },
+      {
+        "name": "is_active",
+        "type": "BOOLEAN",
+        "nullable": false,
+        "pk": false,
+        "fk": false,
+        "unique": false
+      },
+      {
+        "name": "created_by",
+        "type": "INTEGER",
+        "nullable": true,
+        "pk": false,
+        "fk": false,
+        "unique": false
+      },
+      {
+        "name": "created_on",
+        "type": "TIMESTAMP",
+        "nullable": true,
+        "pk": false,
+        "fk": false,
+        "unique": false
+      },
+      {
+        "name": "updated_by",
+        "type": "INTEGER",
+        "nullable": true,
+        "pk": false,
+        "fk": false,
+        "unique": false
+      },
+      {
+        "name": "updated_on",
+        "type": "TIMESTAMP",
+        "nullable": true,
+        "pk": false,
+        "fk": false,
+        "unique": false
+      }
+    ],
+    "relationships": [
+      "Foreign key `patient_id` references `patient_master`(`id`)"
+    ],
+    "keywords": [
+      "addresses",
+      "communication",
+      "contact",
+      "email",
+      "for",
+      "patient",
+      "stores"
     ]
   }
 }

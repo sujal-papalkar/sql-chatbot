@@ -43,8 +43,8 @@ ALLOWED_SPECIAL_IDENTIFIERS = {
     "quarter", "dow", "doy", "epoch", "current_date", "now"
 }
 
-# Known 1:N child tables relative to patient_master in clinical workflows
-CHILD_ONE_TO_MANY_TABLES = {
+# Fallback 1:N child tables when startup snapshot is not yet initialized
+_FALLBACK_CHILD_ONE_TO_MANY_TABLES = {
     "dwc_baseline_current_medication",
     "dwc.dwc_baseline_current_medication",
     "dwc_baseline_comorbidities",
@@ -60,6 +60,14 @@ CHILD_ONE_TO_MANY_TABLES = {
     "patient_email_contact_master",
     "patient_assigned_physician_master",
 }
+
+
+def _get_child_one_to_many() -> set[str]:
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    if snap is not None and snap.child_one_to_many:
+        return snap.child_one_to_many
+    return _FALLBACK_CHILD_ONE_TO_MANY_TABLES
 
 
 class SQLGuardError(Exception):
@@ -97,9 +105,17 @@ def _get_active_schema() -> dict[str, Any]:
 
 
 def _fetch_live_columns(table_names: list[str]) -> dict[str, set[str]]:
-    """Fetches live column sets from PostgreSQL information_schema for the queried tables."""
+    """Returns column sets from the startup snapshot (sync-free), falling back to DB if uninitialized."""
     if not table_names:
         return {}
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    if snap is not None:
+        return {
+            t.lower(): snap.columns_by_table[t.lower()]
+            for t in table_names
+            if t.lower() in snap.columns_by_table
+        }
     import asyncio
     try:
         from app.schema_discovery import fetch_columns_for_tables
@@ -173,9 +189,18 @@ def validate_columns(parsed: exp.Select | exp.Union, schema: dict[str, Any], cte
             if isinstance(select_expr, exp.Alias):
                 select_aliases.add(select_expr.alias.lower())
 
-    # Validate each referenced column
+    # Reject SELECT * and table.* (outside COUNT(*)) to prevent leaking sensitive columns
+    for star in parsed.find_all(exp.Star):
+        if isinstance(star.parent, exp.Count):
+            continue
+        raise SQLGuardError("SELECT * / table.* is not allowed; select explicit clinical columns only")
+
+    # Validate each referenced column (and enforce COLUMN_DENYLIST)
+    from app.snapshot import COLUMN_DENYLIST
     for col in parsed.find_all(exp.Column):
         cname = col.name.lower()
+        if cname in COLUMN_DENYLIST:
+            raise SQLGuardError(f"Access to sensitive/denied column '{col.name}' is prohibited")
         if not cname or cname == "*" or cname in ALLOWED_SPECIAL_IDENTIFIERS or cname in select_aliases:
             continue
 
@@ -199,9 +224,14 @@ def validate_columns(parsed: exp.Select | exp.Union, schema: dict[str, Any], cte
 
 
 def _fetch_live_fks(table_names: list[str]) -> dict[tuple[str, str], set[tuple[str, str]]]:
-    """Fetches live Foreign Key constraints from PostgreSQL for the queried tables."""
+    """Returns Foreign Key constraints from the startup snapshot (sync-free), falling back to DB if uninitialized."""
     if not table_names:
         return {}
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    if snap is not None and snap.fks:
+        clean = {t.split(".")[-1].lower() for t in table_names}
+        return {k: v for k, v in snap.fks.items() if k[0] in clean}
     import asyncio
     try:
         from app.schema_discovery import fetch_fks_for_tables
@@ -280,17 +310,32 @@ def validate_joins(parsed: exp.Select | exp.Union, cte_names: set[str] | None = 
                 )
 
 
-def enforce_semantic_correctness(parsed: exp.Select, schema: dict[str, Any] | None = None) -> exp.Select:
+def enforce_semantic_correctness(
+    parsed: exp.Select,
+    schema: dict[str, Any] | None = None,
+    count_patients: bool = True,
+) -> exp.Select:
     """
     Semantic repair and verification:
-    When joining a parent table (patient_master) with 1:N relationship tables
-    (any table in CHILD_ONE_TO_MANY_TABLES or any joined table having patient_id / visit_id)
-    and performing a count: COUNT(*) or COUNT(pm.id) counts rows, not distinct patients.
-    Automatically ensures COUNT(DISTINCT pm.id) is used.
+    1. Strip invalid ORDER BY on non-grouped aggregate SELECTs.
+    2. When count_patients=True and joining patient_master with 1:N child tables,
+       rewrite COUNT(*) / COUNT(pm.id) to COUNT(DISTINCT pm.id) unless GROUP BY pm.id
+       or counting a specific child column.
     """
+    # 1. Strip ORDER BY on aggregate queries that lack GROUP BY
+    for sel in parsed.find_all(exp.Select):
+        if sel.args.get("order") and not sel.args.get("group"):
+            has_agg = any(
+                not isinstance(a.parent, exp.Window)
+                for a in sel.find_all(exp.Count, exp.Sum, exp.Avg, exp.Min, exp.Max)
+                if a.find_ancestor(exp.Select) is sel
+            )
+            if has_agg:
+                sel.set("order", None)
+
     tables_in_query = {t.name.lower() for t in parsed.find_all(exp.Table)}
     has_patient_master = "patient_master" in tables_in_query
-    has_child_table = bool(tables_in_query & {t.split(".")[-1] for t in CHILD_ONE_TO_MANY_TABLES})
+    has_child_table = bool(tables_in_query & {t.split(".")[-1] for t in _get_child_one_to_many()})
 
     # Auto-detect 1:N child tables by checking for patient_id or visit_id columns
     if has_patient_master and not has_child_table and schema:
@@ -304,7 +349,7 @@ def enforce_semantic_correctness(parsed: exp.Select, schema: dict[str, Any] | No
                     has_child_table = True
                     break
 
-    if has_patient_master and has_child_table:
+    if count_patients and has_patient_master and has_child_table:
         # Find alias of patient_master
         pm_alias = "pm"
         for t in parsed.find_all(exp.Table):
@@ -326,13 +371,32 @@ def enforce_semantic_correctness(parsed: exp.Select, schema: dict[str, Any] | No
 
             # Check for count aggregates without DISTINCT in this SELECT
             for count_exp in sel.find_all(exp.Count):
-                # Skip counts nested inside subqueries/CTEs that don't belong to this sel directly
                 if count_exp.find_ancestor(exp.Select) is not sel:
                     continue
+                inner = count_exp.this
+                if isinstance(inner, exp.Column):
+                    ctbl = inner.table.lower() if inner.table else ""
+                    if ctbl and ctbl not in (pm_alias.lower(), "patient_master"):
+                        continue
                 is_distinct = count_exp.args.get("distinct")
                 if not is_distinct:
                     replacement = sqlglot.parse_one(f"COUNT(DISTINCT {pm_alias}.id)")
                     count_exp.replace(replacement)
+
+    # Validate array-FK columns are queried with ANY(...) rather than bare equality
+    from app.snapshot import get_snapshot
+    snap = get_snapshot()
+    if snap is not None and snap.array_fk_columns:
+        for eq in parsed.find_all(exp.EQ):
+            left, right = eq.left, eq.right
+            for side in (left, right):
+                if isinstance(side, exp.Column):
+                    cname = side.name.lower()
+                    ctbl = side.table.lower() if side.table else ""
+                    for tname in tables_in_query:
+                        if cname in snap.array_fk_columns.get(tname, set()) and (not ctbl or ctbl == tname or ctbl in tname):
+                            if not eq.find_ancestor(exp.Any) and not isinstance(right, exp.Any):
+                                raise SQLGuardError(f"Array column '{cname}' on '{tname}' must be queried using = ANY({cname})")
 
     return parsed
 
@@ -342,6 +406,8 @@ def validate_and_prepare(
     role: str = "admin",
     max_rows: int | None = None,
     override_limit: bool = False,
+    count_patients: bool = True,
+    enforce_is_active: bool = False,
 ) -> str:
     if max_rows is None:
         max_rows = settings.max_rows
@@ -353,14 +419,15 @@ def validate_and_prepare(
         if kw in upper:
             raise SQLGuardError(f"Query contains a disallowed construct: {kw}")
 
-    # Only one statement allowed
-    if ";" in sql:
-        raise SQLGuardError("Multiple SQL statements are not allowed")
-
+    # Parse with sqlglot.parse so ';' inside string literals is allowed, while multi-statements are rejected
     try:
-        parsed = sqlglot.parse_one(sql, read="postgres")
+        stmts = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
     except Exception as e:
         raise SQLGuardError(f"Could not parse generated SQL: {e}")
+
+    if len(stmts) != 1:
+        raise SQLGuardError("Multiple SQL statements are not allowed")
+    parsed = stmts[0]
 
     if not isinstance(parsed, (exp.Select, exp.Union)):
         raise SQLGuardError("Only SELECT statements are permitted")
@@ -399,8 +466,33 @@ def validate_and_prepare(
     validate_joins(parsed, cte_names=cte_names)
     validate_columns(parsed, schema, cte_names=cte_names)
 
+    # Enforce is_active = TRUE filter on tables with is_active when requested
+    if enforce_is_active:
+        from app.snapshot import get_snapshot
+        snap = get_snapshot()
+        if snap is not None and snap.has_is_active:
+            is_active_refs = {
+                (col.table.lower() if col.table else "")
+                for col in parsed.find_all(exp.Column)
+                if col.name.lower() == "is_active"
+            }
+            missing_active: list[str] = []
+            for t in parsed.find_all(exp.Table):
+                tname = t.name.lower()
+                if tname in cte_names or not snap.has_is_active.get(tname, False):
+                    continue
+                alias = t.alias.lower() if t.alias else tname
+                if alias not in is_active_refs and tname not in is_active_refs and "" not in is_active_refs:
+                    req = f"{alias}.is_active = TRUE"
+                    if req not in missing_active:
+                        missing_active.append(req)
+            if missing_active:
+                raise SQLGuardError(
+                    "Missing active-record filter(s): add " + ", ".join(missing_active) + "."
+                )
+
     # Semantic Validations & Rewrites (e.g. COUNT vs COUNT DISTINCT on 1:N joins)
-    parsed = enforce_semantic_correctness(parsed, schema=schema)
+    parsed = enforce_semantic_correctness(parsed, schema=schema, count_patients=count_patients)
 
     # Enforce a row cap regardless of what the model produced
     existing_limit = parsed.args.get("limit")

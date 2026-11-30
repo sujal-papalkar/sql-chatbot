@@ -23,7 +23,14 @@ import {
 import { ROLE_TOKENS, QUICK_PROMPTS } from "./tokens";
 
 export default function App() {
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => {
+    try {
+      const saved = localStorage.getItem("sql_chatbot_history");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedRole, setSelectedRole] = useState("doctor");
@@ -46,6 +53,11 @@ export default function App() {
 
   useEffect(() => {
     scrollToBottom();
+    try {
+      localStorage.setItem("sql_chatbot_history", JSON.stringify(messages.slice(-50)));
+    } catch {
+      // Ignore storage quota errors
+    }
   }, [messages, loading]);
 
   // Ping backend /health check
@@ -92,9 +104,9 @@ export default function App() {
     setLoading(true);
 
     try {
-      const recentHistory = messages.slice(-4).map((m) => ({
+      const recentHistory = messages.slice(-8).map((m) => ({
         sender: m.sender,
-        text: m.text || (m.data && m.data.question) || "",
+        text: m.text || (m.data && m.data.answer) || (m.data && m.data.question) || "",
       }));
 
       const response = await fetch("/chat/query", {
@@ -531,6 +543,30 @@ export default function App() {
                         </span>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                        {msg.data.truncated && (
+                          <span
+                            title="Results reached the display row cap"
+                            style={{
+                              fontSize: "0.7rem",
+                              fontWeight: 600,
+                              color: "#b45309",
+                              backgroundColor: "#fef3c7",
+                              border: "1px solid #fde68a",
+                              padding: "2px 8px",
+                              borderRadius: 6,
+                            }}
+                          >
+                            Capped
+                          </span>
+                        )}
+                        {msg.data.data_as_of && (
+                          <span
+                            title={`Snapshot: ${msg.data.snapshot_version || ""}`}
+                            style={{ fontSize: "0.7rem", color: "#94a3b8" }}
+                          >
+                            As of {new Date(msg.data.data_as_of).toLocaleTimeString()}
+                          </span>
+                        )}
                         {msg.data.elapsed_ms && (
                           <span
                             style={{
@@ -628,6 +664,41 @@ export default function App() {
                         </button>
                       </div>
                     )}
+
+                    {/* Feedback buttons */}
+                    <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontSize: "0.72rem", color: "#94a3b8" }}>Helpful?</span>
+                      {["up", "down"].map((rating) => (
+                        <button
+                          key={rating}
+                          onClick={() => {
+                            const activeToken = localStorage.getItem("jwt_token") || "";
+                            fetch("/feedback", {
+                              method: "POST",
+                              headers: {
+                                "Content-Type": "application/json",
+                                ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+                              },
+                              body: JSON.stringify({
+                                question: msg.data.question || "",
+                                rating,
+                                sql: msg.data.tables?.[0]?.sql || null,
+                              }),
+                            }).catch(() => {});
+                          }}
+                          style={{
+                            border: "1px solid #e2e8f0",
+                            background: "#f8fafc",
+                            borderRadius: 6,
+                            padding: "2px 8px",
+                            fontSize: "0.75rem",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {rating === "up" ? "👍" : "👎"}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
@@ -724,7 +795,10 @@ export default function App() {
 
             {messages.length > 0 && (
               <button
-                onClick={() => setMessages([])}
+                onClick={() => {
+                  setMessages([]);
+                  try { localStorage.removeItem("sql_chatbot_history"); } catch {}
+                }}
                 style={{
                   background: "none",
                   border: "none",
