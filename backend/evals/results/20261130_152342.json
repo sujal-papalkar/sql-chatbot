@@ -1,0 +1,2541 @@
+{
+  "summary": {
+    "timestamp": "2026-11-30T15:23:42.055864+00:00",
+    "golden_file": "golden_v2.yaml",
+    "total_cases": 50,
+    "intent_accuracy_pct": 100.0,
+    "normalization_accuracy_pct": 86.0,
+    "exact_mandatory_table_accuracy_pct": 91.67,
+    "table_precision_pct": 26.17,
+    "table_recall_pct": 85.07,
+    "table_f1_pct": 40.02,
+    "scope_accuracy_pct": 100.0,
+    "baseline_visit_confusion": {
+      "baseline_as_baseline": 25,
+      "baseline_as_visit": 0,
+      "visit_as_baseline": 0,
+      "visit_as_visit": 25
+    },
+    "sql_execution_accuracy_pct": 100.0,
+    "sql_semantic_accuracy_pct": 87.5,
+    "clarification_precision_pct": 100.0,
+    "clarification_recall_pct": 100.0,
+    "end_to_end_accuracy_pct": 88.0,
+    "failure_rate_pct": 12.0,
+    "mean_retrieval_latency_ms": 118.36,
+    "mean_e2e_latency_ms": 37409.12
+  },
+  "cases": [
+    {
+      "id": "base_01",
+      "scope": "baseline",
+      "question": "How many active patients are registered?",
+      "expected_tables": [
+        "patient_master"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "How many active patients are registered?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.7687
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.0512
+        },
+        {
+          "table": "v_patient_summary",
+          "score": 0.0509
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0506
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.0504
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0501
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.0499
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.0497
+        }
+      ],
+      "generated_sql": "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm WHERE pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "base_02",
+      "scope": "baseline",
+      "question": "List female patients",
+      "expected_tables": [
+        "patient_master"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "List female patients.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.471
+        },
+        {
+          "table": "female_sexual_symptom_master",
+          "score": 0.1008
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.012
+        },
+        {
+          "table": "disease_master",
+          "score": 0.01
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.01
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.01
+        },
+        {
+          "table": "dwc_baseline_sexual_history",
+          "score": 0.01
+        },
+        {
+          "table": "hospital_master",
+          "score": 0.01
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, pm.gender, pm.birth_date, pm.current_patient_status, pm.status_of_insurance FROM patient_master AS pm WHERE pm.gender ILIKE 'Female' AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 14,
+      "actual_row_count": 14
+    },
+    {
+      "id": "base_03",
+      "scope": "baseline",
+      "question": "Show patients with blood group O+",
+      "expected_tables": [
+        "patient_master"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show patients with blood group O positive.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.5524
+        },
+        {
+          "table": "disease_group_master",
+          "score": 0.0839
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.0587
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0571
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0521
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.0486
+        },
+        {
+          "table": "disease_master",
+          "score": 0.0437
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.04
+        }
+      ],
+      "generated_sql": "SELECT pm.id, pm.rcc_no, CONCAT_WS(' ', pm.first_name, pm.last_name) AS full_name, pm.blood_group FROM patient_master AS pm WHERE pm.blood_group ILIKE 'O+' AND pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 4,
+      "actual_row_count": 4
+    },
+    {
+      "id": "base_04",
+      "scope": "baseline",
+      "question": "Which patients live in Pune?",
+      "expected_tables": [
+        "v_patient_summary"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Which patients live in Pune?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.3247
+        },
+        {
+          "table": "v_patient_summary",
+          "score": 0.114
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.015
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0129
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT pm.id, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vps.city FROM v_patient_summary AS vps INNER JOIN patient_master AS pm ON vps.patient_id = pm.id WHERE (vps.city = 'Pune' AND vps.is_active = TRUE) AND pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 9,
+      "actual_row_count": 9
+    },
+    {
+      "id": "base_05",
+      "scope": "baseline",
+      "question": "Give me contact numbers of all active patients",
+      "expected_tables": [
+        "patient_master",
+        "patient_contact_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "row_count_mismatch: expected=22, got=20",
+      "intent": "data_query",
+      "normalized_question": "What are the contact numbers of all active patients?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.6552
+        },
+        {
+          "table": "hospital_master",
+          "score": 0.0609
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0531
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.0501
+        },
+        {
+          "table": "v_patient_summary",
+          "score": 0.0499
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.0494
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0492
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.049
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, pm.phone_number FROM patient_master AS pm WHERE pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 22,
+      "actual_row_count": 20
+    },
+    {
+      "id": "base_06",
+      "scope": "baseline",
+      "question": "Show details of patient RCC-RAC-2026-001",
+      "expected_tables": [
+        "v_patient_summary"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show details of patient RCC-RAC-2026-001.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.558
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.3102
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.3099
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.3096
+        },
+        {
+          "table": "rac_visit_present_complaints",
+          "score": 0.3094
+        },
+        {
+          "table": "rac_visit_physician_comment",
+          "score": 0.3091
+        },
+        {
+          "table": "rac_visit_other_pathies",
+          "score": 0.3089
+        },
+        {
+          "table": "rac_visit_next_follow_up",
+          "score": 0.3087
+        }
+      ],
+      "generated_sql": "SELECT pm.date_of_lead, pm.date_of_registration, pm.date_of_enquiry, pm.date_of_history, pm.date_of_initial_diagnosis, pm.date_of_death, pm.birth_date, pm.consent_taken_date, pm.gender, pm.age_in_years, pm.current_patient_status, pm.current_occupation_status, pm.status_of_insurance, pm.case_summary_pdf_generated_date FROM patient_master AS pm WHERE pm.id = 1 AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [
+        "Columns ['date_of_death'] are mostly NULL."
+      ],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "base_07",
+      "scope": "baseline",
+      "question": "Show baseline personal medical details",
+      "expected_tables": [
+        "dwc_baseline_personal_medical_details"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show baseline personal medical details.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.01
+        },
+        {
+          "table": "dwc_baseline_personal_medical_details",
+          "score": 0.4531
+        },
+        {
+          "table": "rac_baseline_family_history",
+          "score": 0.3534
+        },
+        {
+          "table": "dwc_baseline_family_history",
+          "score": 0.3507
+        },
+        {
+          "table": "rac_baseline_personal_medical_details",
+          "score": 0.3031
+        },
+        {
+          "table": "rac_baseline_past_medical_history",
+          "score": 0.2711
+        },
+        {
+          "table": "dwc_baseline_previous_medical_opinion",
+          "score": 0.2709
+        },
+        {
+          "table": "dwc_baseline_past_medical_history",
+          "score": 0.2706
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, dbpmd.marital_remark, dbpmd.allergy_remark, dbpmd.remark FROM patient_master AS pm JOIN dwc.dwc_baseline_personal_medical_details AS dbpmd ON pm.id = dbpmd.patient_id WHERE dbpmd.is_active = TRUE AND pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [
+        "Columns ['marital_remark', 'allergy_remark', 'remark'] are mostly NULL."
+      ],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "base_08",
+      "scope": "baseline",
+      "question": "show sugar patients",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show patients with diabetes.",
+      "retrieved_tables": [
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.5
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.4142
+        },
+        {
+          "table": "patient_master",
+          "score": 0.3984
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0596
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0564
+        },
+        {
+          "table": "disease_master",
+          "score": 0.0437
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.04
+        },
+        {
+          "table": "hospital_master",
+          "score": 0.01
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, vca.comorbidity_name FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE vca.comorbidity_name ILIKE '%diabet%' AND pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 3,
+      "actual_row_count": 3
+    },
+    {
+      "id": "base_09",
+      "scope": "baseline",
+      "question": "pateints with diabtes",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show patients with diabetes.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.5484
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.4142
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.3692
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0596
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0564
+        },
+        {
+          "table": "disease_master",
+          "score": 0.0437
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.04
+        },
+        {
+          "table": "hospital_master",
+          "score": 0.01
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, vca.comorbidity_name FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE vca.comorbidity_name ILIKE '%diabet%' AND pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 3,
+      "actual_row_count": 3
+    },
+    {
+      "id": "base_10",
+      "scope": "baseline",
+      "question": "How many patients have high BP?",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "How many patients have hypertension?",
+      "retrieved_tables": [
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.5
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.3673
+        },
+        {
+          "table": "patient_master",
+          "score": 0.31
+        },
+        {
+          "table": "dwc_visit_anc",
+          "score": 0.0304
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0086
+        }
+      ],
+      "generated_sql": "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE vca.comorbidity_name ILIKE '%hypertens%' AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "base_11",
+      "scope": "baseline",
+      "question": "kitne patients ko madhumeh hai?",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "How many patients have diabetes?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.322
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.25
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.2149
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0129
+        }
+      ],
+      "generated_sql": "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE vca.comorbidity_name ILIKE '%diabet%' AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "base_12",
+      "scope": "baseline",
+      "question": "List active patients without diabetes",
+      "expected_tables": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "List active patients without diabetes.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.6267
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.2999
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.1586
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.0512
+        },
+        {
+          "table": "v_patient_summary",
+          "score": 0.0509
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0506
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.0504
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0501
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name FROM patient_master AS pm LEFT JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE pm.is_active = TRUE AND NOT EXISTS(SELECT 1 FROM v_comorbidity_all AS vca_sub WHERE vca_sub.patient_id = pm.id AND vca_sub.comorbidity_name ILIKE '%diabet%') ORDER BY patient_name ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 17,
+      "actual_row_count": 17
+    },
+    {
+      "id": "base_13",
+      "scope": "baseline",
+      "question": "Show baseline allopathy diagnosis",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show all baseline allopathy diagnoses.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.033
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.8675
+        },
+        {
+          "table": "rac_baseline_other_pathies",
+          "score": 0.3534
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.282
+        },
+        {
+          "table": "therapy_pathy_master",
+          "score": 0.228
+        },
+        {
+          "table": "rac_baseline_surgical_history",
+          "score": 0.202
+        },
+        {
+          "table": "rac_baseline_personal_medical_details",
+          "score": 0.2018
+        },
+        {
+          "table": "rac_baseline_past_medical_history",
+          "score": 0.2016
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS full_name, vda.disease_group_name, vda.disease_type_name, vda.disease_subtype_name, vda.disease_stage_name, vda.disease_grading_name, vda.ayurvedic_nidan_name, vda.avastha_name, vda.dosha_drushti_name, vda.diagnosis_year, vda.record_date, vda.remarks FROM patient_master AS pm JOIN v_diagnosis_all AS vda ON pm.id = vda.patient_id WHERE (vda.stage = 'baseline' AND vda.system = 'allopathy') AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [
+        "Columns ['disease_subtype_name', 'disease_stage_name', 'disease_grading_name', 'ayurvedic_nidan_name', 'avastha_name', 'dosha_drushti_name'] are mostly NULL."
+      ],
+      "expected_row_count": 6,
+      "actual_row_count": 6
+    },
+    {
+      "id": "base_14",
+      "scope": "baseline",
+      "question": "Show baseline Ayurvedic diagnosis",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "What are the baseline Ayurvedic diagnoses?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.0187
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.6397
+        },
+        {
+          "table": "rac_baseline_surgical_history",
+          "score": 0.2016
+        },
+        {
+          "table": "rac_baseline_personal_medical_details",
+          "score": 0.2014
+        },
+        {
+          "table": "rac_baseline_past_medical_history",
+          "score": 0.2012
+        },
+        {
+          "table": "rac_baseline_other_pathies",
+          "score": 0.201
+        },
+        {
+          "table": "rac_baseline_obstetric_summary",
+          "score": 0.2008
+        },
+        {
+          "table": "rac_baseline_obstetric_history",
+          "score": 0.2007
+        }
+      ],
+      "generated_sql": "SELECT vda.clinic_name, vda.stage, vda.disease_group_name, vda.disease_type_name, vda.disease_subtype_name, vda.disease_stage_name, vda.disease_grading_name, vda.ayurvedic_nidan_name, vda.avastha_name, vda.dosha_drushti_name, vda.diagnosis_year, vda.record_date, vda.remarks FROM v_diagnosis_all AS vda INNER JOIN patient_master AS pm ON pm.id = vda.patient_id WHERE (vda.stage = 'baseline' AND vda.system = 'ayurvedic') AND pm.is_active = TRUE ORDER BY vda.record_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [
+        "Columns ['disease_group_name', 'disease_type_name', 'disease_subtype_name', 'disease_stage_name', 'disease_grading_name', 'ayurvedic_nidan_name', 'diagnosis_year'] are mostly NULL."
+      ],
+      "expected_row_count": 3,
+      "actual_row_count": 3
+    },
+    {
+      "id": "base_15",
+      "scope": "baseline",
+      "question": "Which patients have Carcinoma Breast?",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Which patients have breast carcinoma?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.3
+        },
+        {
+          "table": "disease_type_master",
+          "score": 0.228
+        },
+        {
+          "table": "disease_master",
+          "score": 0.1575
+        },
+        {
+          "table": "disease_subtype_master",
+          "score": 0.152
+        },
+        {
+          "table": "disease_stage_master",
+          "score": 0.152
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.152
+        },
+        {
+          "table": "disease_diet_chart",
+          "score": 0.152
+        },
+        {
+          "table": "dwc_baseline_family_history",
+          "score": 0.152
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pm.gender, pm.birth_date, vda.disease_type_name FROM patient_master AS pm JOIN v_diagnosis_all AS vda ON pm.id = vda.patient_id WHERE vda.disease_type_name ILIKE '%breast%' AND pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "base_16",
+      "scope": "baseline",
+      "question": "List patients taking Metformin",
+      "expected_tables": [
+        "v_medication_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "common_cols_value_mismatch",
+      "intent": "data_query",
+      "normalized_question": "List patients taking Metformin.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.306
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.302
+        },
+        {
+          "table": "medicine_generic_master",
+          "score": 0.228
+        },
+        {
+          "table": "medicine_brand_master",
+          "score": 0.152
+        },
+        {
+          "table": "rac_baseline_current_medicines",
+          "score": 0.152
+        },
+        {
+          "table": "rac_visit_current_medicines",
+          "score": 0.152
+        },
+        {
+          "table": "dwc_visit_medicine",
+          "score": 0.152
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vma.clinic_name, vma.generic_name, vma.brand_name, vma.form_name, vma.frequency_name, vma.strength, vma.duration, vma.side_effects, vma.remark FROM v_medication_all AS vma INNER JOIN medicine_generic_master AS mgm ON vma.generic_name = mgm.name INNER JOIN patient_master AS pm ON vma.patient_id = pm.id WHERE (mgm.name = 'Metformin' AND pm.is_active = TRUE) AND mgm.is_active = TRUE ORDER BY patient_name ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [
+        "Columns ['brand_name'] are mostly NULL."
+      ],
+      "expected_row_count": 2,
+      "actual_row_count": 2
+    },
+    {
+      "id": "base_17",
+      "scope": "baseline",
+      "question": "How many medication records are there in total?",
+      "expected_tables": [
+        "v_medication_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "How many medication records are there in total?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.0133
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.3613
+        },
+        {
+          "table": "route_master",
+          "score": 0.0529
+        },
+        {
+          "table": "medicine_frequency_master",
+          "score": 0.0516
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.024
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.0229
+        },
+        {
+          "table": "dwc_baseline_personal_medical_details",
+          "score": 0.0164
+        },
+        {
+          "table": "dwc_baseline_previous_medical_opinion",
+          "score": 0.0161
+        }
+      ],
+      "generated_sql": "SELECT COUNT(*) AS total_count FROM v_medication_all LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "base_18",
+      "scope": "baseline",
+      "question": "Patients with both diabetes and hypertension",
+      "expected_tables": [
+        "v_comorbidity_all",
+        "patient_master"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show me patients with both diabetes and hypertension.",
+      "retrieved_tables": [
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.5
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.4713
+        },
+        {
+          "table": "patient_master",
+          "score": 0.4044
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0656
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0602
+        },
+        {
+          "table": "disease_master",
+          "score": 0.0475
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.04
+        },
+        {
+          "table": "hospital_master",
+          "score": 0.01
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pm.gender FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca_diabetes ON pm.id = vca_diabetes.patient_id AND vca_diabetes.comorbidity_name ILIKE '%diabet%' INNER JOIN v_comorbidity_all AS vca_hypertension ON pm.id = vca_hypertension.patient_id AND vca_hypertension.comorbidity_name ILIKE '%hypertens%' WHERE pm.is_active = TRUE ORDER BY patient_name ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "base_19",
+      "scope": "baseline",
+      "question": "Show DWC patients with CKD",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "row_count_mismatch: expected=1, got=0",
+      "intent": "data_query",
+      "normalized_question": "Show patients with chronic kidney disease (CKD) from the DWC clinic.",
+      "retrieved_tables": [
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.8058
+        },
+        {
+          "table": "dwc_baseline_comorbidities",
+          "score": 0.8058
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.7287
+        },
+        {
+          "table": "patient_master",
+          "score": 0.551
+        },
+        {
+          "table": "clinic_master",
+          "score": 0.364
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.3603
+        },
+        {
+          "table": "dwc_baseline_allopathy_diagnosis",
+          "score": 0.3603
+        },
+        {
+          "table": "dwc_visit_allopathy_diagnosis",
+          "score": 0.302
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, pm.gender, cm.name AS comorbidity FROM patient_master AS pm JOIN dwc.dwc_baseline_comorbidities AS dbc ON pm.id = dbc.patient_id JOIN comorbidity_master AS cm ON dbc.comorbidity_id = cm.id WHERE ((((cm.name ILIKE '%kidney%' OR cm.name ILIKE '%ckd%' OR cm.name ILIKE '%renal%') AND pm.clinic_id = (SELECT id FROM clinic_master WHERE name = 'DWC' AND is_active = TRUE)) AND pm.is_active = TRUE) AND dbc.is_active = TRUE) AND cm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 0
+    },
+    {
+      "id": "base_20",
+      "scope": "baseline",
+      "question": "Count of active patients per clinic",
+      "expected_tables": [
+        "v_patient_summary"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "What is the count of active patients per clinic?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.618
+        },
+        {
+          "table": "clinic_master",
+          "score": 0.3339
+        },
+        {
+          "table": "sutika_paricharya_activity_master",
+          "score": 0.0717
+        },
+        {
+          "table": "weight_loss_reason_master",
+          "score": 0.0606
+        },
+        {
+          "table": "weight_gain_reason_master",
+          "score": 0.0604
+        },
+        {
+          "table": "symptoms_type_master",
+          "score": 0.0565
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0416
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.032
+        }
+      ],
+      "generated_sql": "SELECT cm.clinic_name, COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm INNER JOIN clinic_master AS cm ON pm.clinic_id = cm.id AND cm.is_active = TRUE WHERE pm.is_active = TRUE GROUP BY cm.clinic_name ORDER BY cm.clinic_name LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 2,
+      "actual_row_count": 2
+    },
+    {
+      "id": "base_21",
+      "scope": "baseline",
+      "question": "Show baseline surgical history",
+      "expected_tables": [
+        "dwc_baseline_surgical_history",
+        "rac_baseline_surgical_history"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show the baseline surgical history.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.01
+        },
+        {
+          "table": "dwc_baseline_surgical_history",
+          "score": 0.3031
+        },
+        {
+          "table": "rac_baseline_surgical_history",
+          "score": 0.3031
+        },
+        {
+          "table": "rac_baseline_past_medical_history",
+          "score": 0.2711
+        },
+        {
+          "table": "rac_baseline_obstetric_history",
+          "score": 0.2709
+        },
+        {
+          "table": "rac_baseline_menstrual_history",
+          "score": 0.2706
+        },
+        {
+          "table": "rac_baseline_history_present_illness",
+          "score": 0.2704
+        },
+        {
+          "table": "rac_baseline_family_history",
+          "score": 0.2702
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, dbsh.surgery_month, dbsh.surgery_year, dbsh.comment FROM patient_master AS pm INNER JOIN dwc.dwc_baseline_surgical_history AS dbsh ON pm.id = dbsh.patient_id WHERE dbsh.is_active = TRUE AND pm.is_active = TRUE UNION SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, rbsh.surgery_month, rbsh.surgery_year, rbsh.comment FROM patient_master AS pm INNER JOIN rac.rac_baseline_surgical_history AS rbsh ON pm.id = rbsh.patient_id WHERE rbsh.is_active = TRUE AND pm.is_active = TRUE ORDER BY patient_name ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "base_22",
+      "scope": "baseline",
+      "question": "Show baseline chemo radiation records",
+      "expected_tables": [
+        "v_chemo_radiation_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show baseline chemotherapy and radiation records.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.01
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 1.0619
+        },
+        {
+          "table": "chemotherapy_radiation_master",
+          "score": 0.3779
+        },
+        {
+          "table": "chemo_radiation_response_master",
+          "score": 0.3179
+        },
+        {
+          "table": "chemo_radiation_brand_master",
+          "score": 0.2796
+        },
+        {
+          "table": "rac_baseline_surgical_history",
+          "score": 0.2782
+        },
+        {
+          "table": "rac_baseline_family_history",
+          "score": 0.2765
+        },
+        {
+          "table": "rac_baseline_personal_medical_details",
+          "score": 0.202
+        }
+      ],
+      "generated_sql": "SELECT vcra.clinic_name, vcra.stage, vcra.chemo_radiation_type, vcra.drug_regimen_name, vcra.brand_name, vcra.day, vcra.start_date, vcra.end_date, vcra.strength, vcra.duration, vcra.route_name, vcra.response_name, vcra.remark FROM v_chemo_radiation_all AS vcra INNER JOIN patient_master AS pm ON pm.id = vcra.patient_id WHERE vcra.stage = 'baseline' AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "base_23",
+      "scope": "baseline",
+      "question": "List active patients with no comorbidity records",
+      "expected_tables": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "List active patients without any comorbidity records.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.6452
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.3853
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.3171
+        },
+        {
+          "table": "comorbidity_complication_master",
+          "score": 0.0834
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.0501
+        },
+        {
+          "table": "v_patient_summary",
+          "score": 0.0499
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0497
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.0494
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, pm.gender, pm.birth_date, pm.age_in_years, pm.current_patient_status, pm.status_of_insurance FROM patient_master AS pm LEFT JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE pm.is_active = TRUE AND vca.patient_id IS NULL LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 14,
+      "actual_row_count": 14
+    },
+    {
+      "id": "base_24",
+      "scope": "baseline",
+      "question": "Pune ke female patients dikhao",
+      "expected_tables": [
+        "v_patient_summary"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show female patients in Pune.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.5532
+        },
+        {
+          "table": "v_patient_summary",
+          "score": 0.114
+        },
+        {
+          "table": "female_sexual_symptom_master",
+          "score": 0.0842
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.0561
+        },
+        {
+          "table": "v_chemo_radiation_all",
+          "score": 0.055
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.0527
+        },
+        {
+          "table": "v_medication_all",
+          "score": 0.0421
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.0391
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, pm.gender, ps.city FROM patient_master AS pm JOIN v_patient_summary AS ps ON pm.id = ps.patient_id WHERE ((pm.gender ILIKE 'Female' AND ps.city = 'Pune') AND pm.is_active = TRUE) AND ps.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 7,
+      "actual_row_count": 7
+    },
+    {
+      "id": "base_25",
+      "scope": "baseline",
+      "question": "patients with zyxwvutqqq condition",
+      "expected_tables": [],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "List the patients with the zyxwvutqqq condition.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.3432
+        },
+        {
+          "table": "comorbidity_master",
+          "score": 0.1891
+        },
+        {
+          "table": "v_comorbidity_all",
+          "score": 0.162
+        },
+        {
+          "table": "disease_master",
+          "score": 0.0175
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.01
+        },
+        {
+          "table": "hospital_master",
+          "score": 0.01
+        },
+        {
+          "table": "rac_baseline_past_medical_history",
+          "score": 0.01
+        }
+      ],
+      "generated_sql": "",
+      "pipeline_status": "ok",
+      "warnings": []
+    },
+    {
+      "id": "visit_01",
+      "scope": "visit",
+      "question": "How many visits are recorded in total?",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "How many visits are recorded in total?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.0133
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.6139
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.5109
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.3736
+        },
+        {
+          "table": "dwc_visit_medical_event",
+          "score": 0.3408
+        },
+        {
+          "table": "dwc_visit_symptom",
+          "score": 0.3406
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.3166
+        }
+      ],
+      "generated_sql": "SELECT COUNT(*) AS total_count FROM v_visit_all LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "visit_02",
+      "scope": "visit",
+      "question": "How many distinct patients have had a visit?",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "How many distinct patients have had a visit?",
+      "retrieved_tables": [
+        {
+          "table": "rac_visit_master",
+          "score": 0.4914
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.4662
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.346
+        },
+        {
+          "table": "patient_master",
+          "score": 0.31
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2794
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.2791
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.2789
+        },
+        {
+          "table": "rac_visit_present_complaints",
+          "score": 0.2787
+        }
+      ],
+      "generated_sql": "SELECT COUNT(DISTINCT vva.patient_id) AS total_count FROM v_visit_all AS vva LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "visit_03",
+      "scope": "visit",
+      "question": "Show all patient visits",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show all patient visits.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.165
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.6885
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.496
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.4481
+        },
+        {
+          "table": "dwc_visit_symptom",
+          "score": 0.3152
+        },
+        {
+          "table": "rac_visit_other_pathies",
+          "score": 0.3149
+        },
+        {
+          "table": "dwc_visit_medical_event",
+          "score": 0.314
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT vva.clinic_name, vva.visit_date, vva.visit_type FROM v_visit_all AS vva INNER JOIN patient_master AS pm ON pm.id = vva.patient_id WHERE pm.is_active = TRUE ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 6,
+      "actual_row_count": 6
+    },
+    {
+      "id": "visit_04",
+      "scope": "visit",
+      "question": "Show the latest visit for each patient",
+      "expected_tables": [
+        "v_latest_visit"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show the latest visit for each patient.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.162
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.5503
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.4914
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.4659
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.346
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2794
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.2791
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.2789
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT pm.id, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vlv.visit_date, vlv.visit_type, vlv.clinic_name FROM patient_master AS pm INNER JOIN v_latest_visit AS vlv ON pm.id = vlv.patient_id WHERE pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 5,
+      "actual_row_count": 5
+    },
+    {
+      "id": "visit_05",
+      "scope": "visit",
+      "question": "Show RAC visit records",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show records of visits to the RAC clinic.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.152
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.9005
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_clinical_response",
+          "score": 0.6026
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.5887
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.5884
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.5881
+        },
+        {
+          "table": "rac_visit_present_complaints",
+          "score": 0.5879
+        }
+      ],
+      "generated_sql": "SELECT vva.clinic_name, vva.visit_date, vva.visit_type FROM v_visit_all AS vva INNER JOIN patient_master AS pm ON pm.id = vva.patient_id WHERE vva.clinic_name = 'RAC' AND pm.is_active = TRUE ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 4,
+      "actual_row_count": 4
+    },
+    {
+      "id": "visit_06",
+      "scope": "visit",
+      "question": "Show DWC follow-up visit records",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "row_count_mismatch: expected=2, got=0",
+      "intent": "data_query",
+      "normalized_question": "Show the records of follow-up visits at DWC.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.152
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.8843
+        },
+        {
+          "table": "dwc_visit_allopathy_diagnosis",
+          "score": 0.8843
+        },
+        {
+          "table": "dwc_visit_next_follow_up",
+          "score": 0.7053
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.6762
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.6762
+        },
+        {
+          "table": "dwc_visit_header",
+          "score": 0.6762
+        },
+        {
+          "table": "dwc_visit_physician_comment",
+          "score": 0.603
+        }
+      ],
+      "generated_sql": "SELECT vva.visit_date, vva.visit_type, dvnfu.next_follow_up_date, dvnfu.days FROM patient_master AS pm INNER JOIN dwc_visit_next_follow_up AS dvnfu ON pm.id = dvnfu.patient_id INNER JOIN v_visit_all AS vva ON pm.id = vva.patient_id WHERE ((vva.clinic_name = 'DWC' AND vva.visit_type ILIKE '%follow-up%') AND pm.is_active = TRUE) AND dvnfu.is_active = TRUE ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 2,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_07",
+      "scope": "visit",
+      "question": "Show visits in November 2026",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show visits in November 2026.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.012
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.6143
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.496
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.3736
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.3024
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.3021
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.3019
+        }
+      ],
+      "generated_sql": "SELECT vva.clinic_name, vva.visit_date, vva.visit_type FROM v_visit_all AS vva WHERE EXTRACT(MONTH FROM vva.visit_date) = 11 AND EXTRACT(YEAR FROM vva.visit_date) = 2026 ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 3,
+      "actual_row_count": 3
+    },
+    {
+      "id": "visit_08",
+      "scope": "visit",
+      "question": "How many visits happened in October 2026?",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "How many visits occurred in October 2026?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.01
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.6143
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.496
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.3736
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.3024
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.3021
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.3019
+        }
+      ],
+      "generated_sql": "SELECT COUNT(*) AS total_count FROM v_visit_all WHERE EXTRACT(MONTH FROM visit_date) = 10 AND EXTRACT(YEAR FROM visit_date) = 2026 LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "visit_09",
+      "scope": "visit",
+      "question": "Show visit history of patient RCC-DWC-2026-010",
+      "expected_tables": [
+        "v_visit_all",
+        "patient_master"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show the visit history of patient RCC-DWC-2026-010.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.558
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.7195
+        },
+        {
+          "table": "dwc_visit_allopathy_diagnosis",
+          "score": 0.7195
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.6467
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.6467
+        },
+        {
+          "table": "dwc_visit_header",
+          "score": 0.6467
+        },
+        {
+          "table": "dwc_visit_menstrual_history",
+          "score": 0.5887
+        },
+        {
+          "table": "dwc_visit_symptom",
+          "score": 0.5731
+        }
+      ],
+      "generated_sql": "SELECT vva.visit_date, vva.visit_type, vva.clinic_name FROM v_visit_all AS vva JOIN patient_master AS pm ON pm.id = vva.patient_id WHERE pm.id = 20 AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 2,
+      "actual_row_count": 2
+    },
+    {
+      "id": "visit_10",
+      "scope": "visit",
+      "question": "Which patients have more than one visit?",
+      "expected_tables": [
+        "v_visit_all",
+        "patient_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "common_cols_value_mismatch",
+      "intent": "data_query",
+      "normalized_question": "Which patients have more than one visit?",
+      "retrieved_tables": [
+        {
+          "table": "rac_visit_master",
+          "score": 0.4914
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.4662
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.346
+        },
+        {
+          "table": "patient_master",
+          "score": 0.306
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2794
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.2791
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.2789
+        },
+        {
+          "table": "rac_visit_present_complaints",
+          "score": 0.2787
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, COUNT(vva.visit_id) AS visit_count FROM patient_master AS pm JOIN v_visit_all AS vva ON pm.id = vva.patient_id WHERE pm.is_active = TRUE GROUP BY pm.id HAVING COUNT(vva.visit_id) > 1 ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [
+        "Patient count query did not use COUNT(DISTINCT ...)."
+      ],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "visit_11",
+      "scope": "visit",
+      "question": "Show visit medical events",
+      "expected_tables": [
+        "dwc_visit_medical_event"
+      ],
+      "status": "FAIL",
+      "failure_reason": "row_count_mismatch: expected=1, got=0",
+      "intent": "data_query",
+      "normalized_question": "Show visit medical events.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.01
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.491
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.4659
+        },
+        {
+          "table": "dwc_visit_medical_event",
+          "score": 0.3793
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.346
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2789
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.2787
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.2784
+        }
+      ],
+      "generated_sql": "SELECT vva.visit_date, vva.visit_type, dvme.clinic_id, dvme.is_discharge_summary FROM v_visit_all AS vva INNER JOIN dwc_visit_medical_event AS dvme ON vva.visit_id = dvme.visit_id WHERE vva.visit_type = 'follow-up' AND dvme.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_12",
+      "scope": "visit",
+      "question": "Show visit allopathy diagnosis",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show allopathy diagnoses for visits.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.024
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.6624
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.6123
+        },
+        {
+          "table": "rac_visit_other_pathies",
+          "score": 0.451
+        },
+        {
+          "table": "rac_visit_admission_records",
+          "score": 0.3155
+        },
+        {
+          "table": "dwc_visit_admission_records",
+          "score": 0.3153
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2999
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vva.clinic_name, vva.visit_date, vda.disease_group_name, vda.disease_type_name, vda.disease_subtype_name, vda.disease_stage_name, vda.disease_grading_name, vda.ayurvedic_nidan_name, vda.avastha_name, vda.dosha_drushti_name, vda.diagnosis_year, vda.record_date, vda.remarks FROM patient_master AS pm JOIN v_visit_all AS vva ON pm.id = vva.patient_id JOIN v_diagnosis_all AS vda ON pm.id = vda.patient_id WHERE (vda.system = 'allopathy' AND vda.stage = 'visit') AND pm.is_active = TRUE ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_13",
+      "scope": "visit",
+      "question": "Show visit Ayurvedic diagnosis",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show visits with Ayurvedic diagnosis.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.0426
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.6616
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.6123
+        },
+        {
+          "table": "rac_visit_admission_records",
+          "score": 0.3155
+        },
+        {
+          "table": "dwc_visit_admission_records",
+          "score": 0.3153
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2999
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.2997
+        }
+      ],
+      "generated_sql": "SELECT vva.clinic_name, vva.visit_date, vva.visit_type FROM v_visit_all AS vva INNER JOIN v_diagnosis_all AS vda ON vva.patient_id = vda.patient_id WHERE vda.system = 'ayurvedic' AND vda.stage = 'visit' ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_14",
+      "scope": "visit",
+      "question": "Show DWC visit symptoms",
+      "expected_tables": [
+        "dwc_visit_symptom"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "What are the symptoms recorded during DWC visits?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.1587
+        },
+        {
+          "table": "dwc_visit_symptom",
+          "score": 0.9053
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.8876
+        },
+        {
+          "table": "dwc_visit_allopathy_diagnosis",
+          "score": 0.8876
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.6615
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.6615
+        },
+        {
+          "table": "dwc_visit_header",
+          "score": 0.6615
+        },
+        {
+          "table": "dwc_visit_medical_event",
+          "score": 0.5884
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT dvs.vas_scale, dvs.since_value FROM dwc_visit_symptom AS dvs INNER JOIN patient_master AS pm ON pm.id = dvs.patient_id WHERE dvs.is_active = TRUE AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_15",
+      "scope": "visit",
+      "question": "Show RAC visit present complaints",
+      "expected_tables": [
+        "rac_visit_present_complaints"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "What are the present complaints for visits in the RAC?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.186
+        },
+        {
+          "table": "rac_visit_present_complaints",
+          "score": 0.9053
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.9005
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.5884
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.5881
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.5879
+        },
+        {
+          "table": "rac_visit_physician_comment",
+          "score": 0.5876
+        }
+      ],
+      "generated_sql": "SELECT rvpc.vas_scale, rvpc.since, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, vva.visit_date, vva.visit_type FROM rac_visit_present_complaints AS rvpc INNER JOIN rac_visit_master AS rvm ON rvpc.visit_id = rvm.id INNER JOIN v_visit_all AS vva ON rvm.patient_id = vva.patient_id INNER JOIN patient_master AS pm ON vva.patient_id = pm.id WHERE ((rvm.clinic_id = (SELECT id FROM clinic_master WHERE clinic_name = 'RAC' AND is_active = TRUE) AND rvpc.is_active = TRUE) AND rvm.is_active = TRUE) AND pm.is_active = TRUE ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_16",
+      "scope": "visit",
+      "question": "Show visit admission records",
+      "expected_tables": [
+        "dwc_visit_admission_records",
+        "rac_visit_admission_records"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show visit admission records.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.01
+        },
+        {
+          "table": "dwc_visit_admission_records",
+          "score": 0.5138
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.491
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.4656
+        },
+        {
+          "table": "rac_visit_admission_records",
+          "score": 0.3643
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.346
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2789
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.2787
+        }
+      ],
+      "generated_sql": "SELECT dvar.date_of_admission, dvar.date_of_discharge FROM dwc_visit_admission_records AS dvar INNER JOIN patient_master AS pm ON pm.id = dvar.patient_id WHERE dvar.is_active = TRUE AND pm.is_active = TRUE ORDER BY dvar.date_of_admission ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_17",
+      "scope": "visit",
+      "question": "Show next follow-up dates scheduled during visits",
+      "expected_tables": [
+        "dwc_visit_next_follow_up",
+        "rac_visit_next_follow_up"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "What are the next follow-up dates scheduled during visits?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.0067
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.51
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.496
+        },
+        {
+          "table": "dwc_visit_next_follow_up",
+          "score": 0.4624
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.4189
+        },
+        {
+          "table": "rac_visit_next_follow_up",
+          "score": 0.3627
+        },
+        {
+          "table": "dwc_visit_symptom",
+          "score": 0.3621
+        }
+      ],
+      "generated_sql": "SELECT dvnfu.next_follow_up_date, dvnfu.days, pm.first_name, pm.middle_name, pm.last_name FROM dwc_visit_next_follow_up AS dvnfu INNER JOIN patient_master AS pm ON pm.id = dvnfu.patient_id WHERE dvnfu.is_active = TRUE AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_18",
+      "scope": "visit",
+      "question": "Show medications prescribed during DWC visits",
+      "expected_tables": [
+        "dwc_visit_medicine"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "What medications were prescribed during DWC visits?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.152
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.8848
+        },
+        {
+          "table": "dwc_visit_allopathy_diagnosis",
+          "score": 0.8848
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.6619
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.6619
+        },
+        {
+          "table": "dwc_visit_header",
+          "score": 0.6619
+        },
+        {
+          "table": "dwc_visit_symptom",
+          "score": 0.5887
+        },
+        {
+          "table": "dwc_visit_medical_event",
+          "score": 0.5884
+        }
+      ],
+      "generated_sql": "SELECT dvm.row_number, dvm.pathy_type, dvm.strength_value, dvm.duration_value, dvm.remark FROM dwc_visit_medicine AS dvm INNER JOIN patient_master AS pm ON pm.id = dvm.patient_id INNER JOIN dwc_visit_header AS dvh ON dvh.visit_id = dvm.visit_id WHERE (dvh.is_active = TRUE AND dvm.is_active = TRUE) AND pm.is_active = TRUE ORDER BY dvm.row_number ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_19",
+      "scope": "visit",
+      "question": "Show RAC visit current medicines",
+      "expected_tables": [
+        "rac_visit_current_medicines"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show the current medications for patients with RAC visits.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.557
+        },
+        {
+          "table": "v_medication_all",
+          "score": 1.0
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.9001
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_current_medicines",
+          "score": 0.6053
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.5881
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.5879
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.5876
+        }
+      ],
+      "generated_sql": "SELECT pm.id, CONCAT_WS(' ', pm.first_name, pm.last_name) AS patient_name, vma.clinic_name, vma.pathy_type, vma.generic_name, vma.brand_name, vma.form_name, vma.frequency_name, vma.strength, vma.duration, vma.side_effects, vma.remark FROM patient_master AS pm JOIN rac_visit_master AS rvm ON pm.id = rvm.patient_id JOIN v_medication_all AS vma ON pm.id = vma.patient_id WHERE (rvm.is_active = TRUE AND vma.clinic_name = 'RAC') AND pm.is_active = TRUE ORDER BY pm.id ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 0,
+      "actual_row_count": 0
+    },
+    {
+      "id": "visit_20",
+      "scope": "visit",
+      "question": "Count of visits per clinic",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "What is the count of visits per clinic?",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.01
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.6354
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.6143
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.5121
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.3736
+        },
+        {
+          "table": "rac_visit_clinical_response",
+          "score": 0.3161
+        },
+        {
+          "table": "dwc_visit_clinical_response",
+          "score": 0.314
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.3024
+        }
+      ],
+      "generated_sql": "SELECT clinic_name, COUNT(*) AS total_count FROM v_visit_all GROUP BY clinic_name ORDER BY clinic_name LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 2,
+      "actual_row_count": 2
+    },
+    {
+      "id": "visit_21",
+      "scope": "visit",
+      "question": "Show RAC visits in November 2026",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show the RAC visits in November 2026.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.1707
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.9005
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.5887
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.5884
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.5881
+        },
+        {
+          "table": "rac_visit_present_complaints",
+          "score": 0.5879
+        },
+        {
+          "table": "rac_visit_physician_comment",
+          "score": 0.5876
+        }
+      ],
+      "generated_sql": "SELECT vva.clinic_name, vva.visit_date, vva.visit_type FROM v_visit_all AS vva WHERE EXTRACT(MONTH FROM vva.visit_date) = 11 AND EXTRACT(YEAR FROM vva.visit_date) = 2026 ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 3,
+      "actual_row_count": 3
+    },
+    {
+      "id": "visit_22",
+      "scope": "visit",
+      "question": "Show latst visist of patietns",
+      "expected_tables": [
+        "v_latest_visit"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show the latest visits of patients.",
+      "retrieved_tables": [
+        {
+          "table": "v_visit_all",
+          "score": 0.62
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.6141
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.5337
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.496
+        },
+        {
+          "table": "patient_master",
+          "score": 0.3897
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.3021
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.3019
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.3016
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT pm.id, CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vla.visit_date, vla.visit_type, vla.clinic_name FROM v_latest_visit AS vla INNER JOIN patient_master AS pm ON vla.patient_id = pm.id WHERE pm.is_active = TRUE ORDER BY vla.visit_date DESC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 5,
+      "actual_row_count": 5
+    },
+    {
+      "id": "visit_23",
+      "scope": "visit",
+      "question": "List all fu visits in DWC",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "List all follow-up visits in DWC.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.152
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.8843
+        },
+        {
+          "table": "dwc_visit_allopathy_diagnosis",
+          "score": 0.8843
+        },
+        {
+          "table": "dwc_visit_next_follow_up",
+          "score": 0.6887
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.6619
+        },
+        {
+          "table": "v_latest_visit",
+          "score": 0.6619
+        },
+        {
+          "table": "dwc_visit_header",
+          "score": 0.6619
+        },
+        {
+          "table": "dwc_visit_symptom",
+          "score": 0.5881
+        }
+      ],
+      "generated_sql": "SELECT DISTINCT vva.clinic_name, vva.visit_date, vva.visit_type FROM v_visit_all AS vva INNER JOIN patient_master AS pm ON pm.id = vva.patient_id WHERE vva.clinic_name = 'DWC' AND pm.is_active = TRUE ORDER BY vva.visit_date ASC LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 2,
+      "actual_row_count": 2
+    },
+    {
+      "id": "visit_24",
+      "scope": "visit",
+      "question": "kitne patients ki visit November 2026 me hui?",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "How many patients had a visit in November 2026?",
+      "retrieved_tables": [
+        {
+          "table": "rac_visit_master",
+          "score": 0.4914
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.4662
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.346
+        },
+        {
+          "table": "patient_master",
+          "score": 0.3313
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2794
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.2791
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.2789
+        },
+        {
+          "table": "rac_visit_present_complaints",
+          "score": 0.2787
+        }
+      ],
+      "generated_sql": "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm JOIN v_visit_all AS vva ON pm.id = vva.patient_id WHERE (EXTRACT(MONTH FROM vva.visit_date) = 11 AND EXTRACT(YEAR FROM vva.visit_date) = 2026) AND pm.is_active = TRUE LIMIT 10000",
+      "pipeline_status": "ok",
+      "warnings": [],
+      "expected_row_count": 1,
+      "actual_row_count": 1
+    },
+    {
+      "id": "visit_25",
+      "scope": "visit",
+      "question": "show visit qwertzuiop details",
+      "expected_tables": [],
+      "status": "PASS",
+      "failure_reason": null,
+      "intent": "data_query",
+      "normalized_question": "Show the details of the visit for qwertzuiop.",
+      "retrieved_tables": [
+        {
+          "table": "patient_master",
+          "score": 0.012
+        },
+        {
+          "table": "rac_visit_master",
+          "score": 0.4914
+        },
+        {
+          "table": "v_visit_all",
+          "score": 0.4662
+        },
+        {
+          "table": "v_diagnosis_all",
+          "score": 0.346
+        },
+        {
+          "table": "rac_visit_surgeries",
+          "score": 0.2794
+        },
+        {
+          "table": "rac_visit_recommended_imaging_tests",
+          "score": 0.2791
+        },
+        {
+          "table": "rac_visit_recommended_biochemical_tests",
+          "score": 0.2789
+        },
+        {
+          "table": "rac_visit_present_complaints",
+          "score": 0.2787
+        }
+      ],
+      "generated_sql": "",
+      "pipeline_status": "ok",
+      "warnings": []
+    }
+  ]
+}

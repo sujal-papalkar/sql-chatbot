@@ -1,0 +1,1082 @@
+"""
+Offline Catalog Builder (run via scripts/build_catalog.py or POST /api/admin/catalog/rebuild).
+Populates chatbot.catalog_* tables from pg_catalog, curated JSON seeds, FK value targets,
+and optional OpenAI embeddings.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import re
+import uuid
+from pathlib import Path
+from typing import Any
+
+from app.catalog.snapshot import CatalogSnapshotInfo, compute_catalog_version, diff_snapshots
+from app.catalog.vocab import build_catalog_vocab
+from app.core.config import settings
+from app.core.db import get_pool
+from app.llm.client import llm_client
+
+logger = logging.getLogger("sql_chatbot.catalog.builder")
+
+COLUMN_DENYLIST = {
+    "id_number", "photo", "password", "password_hash",
+    "salt", "secret", "token", "refresh_token", "api_key",
+}
+SECURITY_TABLE_HINTS = {
+    "user_master", "role_master", "permission_master", "role_permission_mapping",
+    "user_role_mapping", "alembic_version", "audit_job", "transaction_audit",
+}
+
+
+def _schema_list() -> list[str]:
+    return [s.strip() for s in settings.db_schemas.split(",") if s.strip()]
+
+
+def _load_curated_seed() -> dict[str, Any]:
+    path = Path(settings.allowed_tables_file)
+    if not path.is_absolute():
+        base = Path(__file__).resolve().parent.parent.parent
+        if (base / path).exists():
+            path = base / path
+    if path.exists():
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except Exception as e:
+            logger.warning("Could not read curated seed %s: %s", path, e)
+    return {}
+
+
+_AUDIT_COLUMNS = {
+    "created_by", "created_on", "created_at", "updated_by", "updated_on",
+    "updated_at", "deleted_by", "deleted_on", "deleted_at", "is_active",
+}
+_PII_ROLES = {"name_part", "contact", "address", "identifier"}
+
+
+def _classify_domains_for_tables(
+    grouped: dict[tuple[str, str], dict[str, Any]],
+    fk_rows: list[Any],
+    existing_reviewed_domains: dict[str, str],
+) -> dict[str, str]:
+    """
+    Derive catalog_tables.domain from:
+    1) Existing human-reviewed domains
+    2) Non-public schema names
+    3) Statistically common table-name prefixes (>= settings.domain_prefix_min_tables)
+    4) FK-connected components
+    """
+    all_tbls = [tbl for (_, tbl) in grouped]
+    prefix_counts: dict[str, int] = {}
+    for tbl in all_tbls:
+        parts = tbl.lower().split("_")
+        if len(parts) >= 2 and len(parts[0]) >= 2:
+            prefix_counts[parts[0]] = prefix_counts.get(parts[0], 0) + 1
+    common_prefixes = {p for p, cnt in prefix_counts.items() if cnt >= settings.domain_prefix_min_tables}
+
+    # Build undirected FK adjacency (excluding security tables)
+    adj: dict[str, set[str]] = {t: set() for t in all_tbls}
+    for r in fk_rows:
+        s_t = r["src_table"].lower()
+        d_t = r["dst_table"].lower()
+        if s_t in adj and d_t in adj and s_t != d_t:
+            adj[s_t].add(d_t)
+            adj[d_t].add(s_t)
+
+    # Connected components
+    comp_id: dict[str, int] = {}
+    comps: dict[int, list[str]] = {}
+    cid = 0
+    for t in sorted(all_tbls):
+        if t in comp_id:
+            continue
+        stack = [t]
+        comp_id[t] = cid
+        comps[cid] = []
+        while stack:
+            cur = stack.pop()
+            comps[cid].append(cur)
+            for nb in adj.get(cur, ()):
+                if nb not in comp_id:
+                    comp_id[nb] = cid
+                    stack.append(nb)
+        cid += 1
+
+    domains: dict[str, str] = {}
+    for (s, tbl) in grouped:
+        if tbl in existing_reviewed_domains:
+            domains[tbl] = existing_reviewed_domains[tbl]
+            continue
+        parts = tbl.lower().split("_")
+        if len(parts) >= 2 and parts[0] in common_prefixes:
+            domains[tbl] = parts[0]
+        elif s != "public":
+            domains[tbl] = s
+        else:
+            # Use dominant prefix in FK component if available, else general
+            c_members = comps.get(comp_id.get(tbl, -1), [])
+            c_prefs = [m.split("_")[0] for m in c_members if "_" in m and m.split("_")[0] in common_prefixes]
+            domains[tbl] = c_prefs[0] if c_prefs else "general"
+    return domains
+
+
+def _classify_column_role(
+    cname: str,
+    dtype: str,
+    is_pk: bool,
+    is_fk: bool,
+    fk_target_table: str | None = None,
+    clinic_tables: set[str] | None = None,
+    distinct_count: int | None = None,
+    total_rows: int | None = None,
+) -> str:
+    c = cname.lower()
+    dt = dtype.lower()
+    if c in _AUDIT_COLUMNS:
+        return "audit"
+    if is_fk and fk_target_table and clinic_tables and fk_target_table.lower() in clinic_tables:
+        return "clinic_ref"
+    if is_fk and any(tok in c for tok in ("clinic", "branch")):
+        return "clinic_ref"
+    if is_pk:
+        return "identifier"
+    if "date" in dt or "time" in dt or c.endswith("_date") or c.endswith("_year") or c.startswith("year_"):
+        return "date"
+    if any(k in c for k in ("phone", "mobile", "email", "fax", "contact")):
+        return "contact"
+    if any(k in c for k in ("address", "street", "city", "state", "pincode", "zip", "country", "taluka", "district")):
+        return "address"
+    if any(k in c for k in ("first_n", "middle_n", "last_n", "surname", "given_n", "full_n")) or (
+        "name" in c and any(p in c for p in ("first", "middle", "last", "patient", "person"))
+    ):
+        return "name_part"
+    if is_fk or c.endswith("_id"):
+        return "identifier"
+    if distinct_count is not None and total_rows and total_rows >= 5 and (distinct_count / total_rows) >= 0.98 and " " not in c:
+        return "identifier"
+    if any(k in dt for k in ("int", "numeric", "float", "double", "real", "decimal")) and not c.endswith("_no"):
+        return "measure"
+    if any(k in c for k in ("name", "title", "remark", "comment", "note", "description", "side_effect", "label")):
+        return "label"
+    if any(k in c for k in ("type", "status", "gender", "sex", "code", "category", "grade", "stage")):
+        return "category"
+    return "other"
+
+
+_TWIN_STEM_ALIASES = {
+    "chemo_radiation": "chemotherapy_radiation",
+}
+
+_IRREGULAR_FK_OVERRIDES = {
+    "complications_id": "comorbidity_complication_master",
+    "complications_of_comorbidity_id": "comorbidity_complication_master",
+    "complication_id": "comorbidity_complication_master",
+    "dosh_drushti_id": "dosha_drushti_master",
+    "gradation_id": "disease_grading_master",
+}
+
+
+def _normalize_twin_stem(stem: str) -> str:
+    s = stem.lower()
+    for k, v in _TWIN_STEM_ALIASES.items():
+        if k in s and v not in s:
+            s = s.replace(k, v)
+    return s
+
+
+def _detect_twin_group(table_name: str, all_tables: set[str]) -> str | None:
+    m = re.match(r"^([a-z]{2,5})_(.+)$", table_name.lower())
+    if not m:
+        return None
+    prefix, stem = m.group(1), _normalize_twin_stem(m.group(2))
+    # Only group if another prefix shares the normalized stem
+    for other in all_tables:
+        om = re.match(r"^([a-z]{2,5})_(.+)$", other.lower())
+        if om and om.group(1) != prefix and _normalize_twin_stem(om.group(2)) == stem:
+            return stem
+    return None
+
+
+def _parse_view_branches(view_sql: str) -> list[list[str]]:
+    """Parses a PostgreSQL view definition into per-UNION-branch referenced table names using sqlglot."""
+    import sqlglot
+    from sqlglot import exp
+
+    if not view_sql:
+        return []
+    try:
+        parsed = sqlglot.parse_one(view_sql, read="postgres")
+    except Exception:
+        return []
+
+    cte_names = {c.alias_or_name.lower() for c in parsed.find_all(exp.CTE) if c.alias_or_name}
+
+    def _flatten_union(node: exp.Expression) -> list[exp.Expression]:
+        if isinstance(node, exp.Union):
+            return _flatten_union(node.left) + _flatten_union(node.right)
+        return [node]
+
+    branches = _flatten_union(parsed)
+    out: list[list[str]] = []
+    for br in branches:
+        tbls = [
+            t.name.lower()
+            for t in br.find_all(exp.Table)
+            if t.name and t.name.lower() not in cte_names
+        ]
+        if tbls:
+            out.append(list(dict.fromkeys(tbls)))
+    return out
+
+
+def _resolve_view_lineage(
+    view_defs: dict[str, str],
+) -> list[tuple[str, str, int]]:
+    """Resolves view -> base_table (recursively through nested views) with branch_idx."""
+    raw_branches = {v: _parse_view_branches(sql) for v, sql in view_defs.items()}
+    view_names = set(view_defs.keys())
+    rows: list[tuple[str, str, int]] = []
+
+    def _expand(tbl: str, seen: set[str]) -> set[str]:
+        if tbl not in view_names or tbl in seen:
+            return {tbl} if tbl not in view_names else set()
+        seen = seen | {tbl}
+        res: set[str] = set()
+        for br in raw_branches.get(tbl, []):
+            for t in br:
+                res.update(_expand(t, seen))
+        return res
+
+    for vname, branches in raw_branches.items():
+        for b_idx, br in enumerate(branches):
+            for t in br:
+                for base_t in _expand(t, {vname}):
+                    rows.append((vname, base_t, b_idx))
+    return list(dict.fromkeys(rows))
+
+
+async def build_catalog(
+    *,
+    compute_embeddings: bool = True,
+    use_llm_descriptions: bool = False,
+) -> dict[str, Any]:
+    schemas = _schema_list()
+    curated = _load_curated_seed()
+    pool = await get_pool()
+
+    async with pool.acquire() as conn:
+        has_vector = bool(
+            await conn.fetchval("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector');")
+        )
+        alembic_rev = "none"
+        try:
+            rev = await conn.fetchval("SELECT version_num FROM public.alembic_version LIMIT 1;")
+            if rev:
+                alembic_rev = str(rev)
+        except Exception:
+            pass
+
+        col_rows = await conn.fetch(
+            """
+            SELECT
+                n.nspname AS table_schema,
+                c.relname AS table_name,
+                c.relkind AS relkind,
+                obj_description(c.oid, 'pg_class') AS table_comment,
+                a.attname AS column_name,
+                pg_catalog.format_type(a.atttypid, a.atttypmod) AS formatted_type,
+                t.typcategory AS typcategory,
+                EXISTS (
+                    SELECT 1 FROM pg_index i
+                    WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY(i.indkey)
+                ) AS is_pk
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_attribute a ON a.attrelid = c.oid
+            JOIN pg_type t ON t.oid = a.atttypid
+            WHERE n.nspname = ANY($1::text[])
+              AND c.relkind IN ('r', 'v', 'm')
+              AND a.attnum > 0
+              AND NOT a.attisdropped
+            ORDER BY n.nspname, c.relname, a.attnum;
+            """,
+            schemas,
+        )
+
+        # Load view definitions for lineage parsing (B5)
+        view_defs_rows = await conn.fetch(
+            """
+            SELECT c.relname AS view_name, pg_get_viewdef(c.oid, true) AS view_def
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = ANY($1::text[]) AND c.relkind IN ('v', 'm');
+            """,
+            schemas,
+        )
+        view_defs = {r["view_name"].lower(): r["view_def"] for r in view_defs_rows if r["view_def"]}
+        view_lineage_rows = _resolve_view_lineage(view_defs)
+
+        fk_rows = await conn.fetch(
+            """
+            SELECT
+                sn.nspname AS src_schema,
+                sc.relname AS src_table,
+                sa.attname AS src_column,
+                tn.nspname AS dst_schema,
+                tc.relname AS dst_table,
+                ta.attname AS dst_column,
+                NOT EXISTS (
+                    SELECT 1 FROM pg_index i
+                    WHERE i.indrelid = sc.oid
+                      AND (i.indisunique OR i.indisprimary)
+                      AND con.conkey <@ i.indkey::smallint[]
+                ) AS is_one_to_many
+            FROM pg_constraint con
+            JOIN pg_class sc ON sc.oid = con.conrelid
+            JOIN pg_namespace sn ON sn.oid = sc.relnamespace
+            JOIN pg_attribute sa ON sa.attrelid = sc.oid AND sa.attnum = ANY(con.conkey)
+            JOIN pg_class tc ON tc.oid = con.confrelid
+            JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+            JOIN pg_attribute ta ON ta.attrelid = tc.oid AND ta.attnum = ANY(con.confkey)
+            WHERE con.contype = 'f'
+              AND sn.nspname = ANY($1::text[]);
+            """,
+            schemas,
+        )
+
+        fk_rows = [dict(r) for r in fk_rows]
+
+        # Group table/column metadata
+        grouped: dict[tuple[str, str], dict[str, Any]] = {}
+        for r in col_rows:
+            s = r["table_schema"].lower()
+            tbl = r["table_name"].lower()
+            cname = r["column_name"].lower()
+            key = (s, tbl)
+            if key not in grouped:
+                grouped[key] = {
+                    "schema": s,
+                    "table": tbl,
+                    "relkind": r["relkind"].decode() if isinstance(r["relkind"], (bytes, bytearray)) else str(r["relkind"]),
+                    "comment": r["table_comment"] or "",
+                    "cols": [],
+                    "is_active_col": False,
+                }
+            if cname == "is_active":
+                grouped[key]["is_active_col"] = True
+            grouped[key]["cols"].append(
+                {
+                    "name": cname,
+                    "type": (r["formatted_type"] or "text").upper(),
+                    "is_pk": bool(r["is_pk"]),
+                    "is_array": r["typcategory"] == "A" or (r["formatted_type"] or "").endswith("[]"),
+                    "is_sensitive": cname in COLUMN_DENYLIST,
+                }
+            )
+
+        all_base_names = {tbl for (_, tbl) in grouped}
+        tbl_schema_map = {tbl: s for (s, tbl) in grouped}
+        existing_fk_keys = {
+            (r["src_table"].lower(), r["src_column"].lower(), r["dst_table"].lower(), r["dst_column"].lower())
+            for r in fk_rows
+        }
+
+        def _add_inferred_fk(src_s: str, src_t: str, src_c: str, dst_t: str, dst_c: str = "id") -> None:
+            if dst_t not in all_base_names or src_t == dst_t:
+                return
+            k = (src_t, src_c, dst_t, dst_c)
+            if k in existing_fk_keys:
+                return
+            existing_fk_keys.add(k)
+            fk_rows.append(
+                {
+                    "src_schema": src_s,
+                    "src_table": src_t,
+                    "src_column": src_c,
+                    "dst_schema": tbl_schema_map.get(dst_t, "public"),
+                    "dst_table": dst_t,
+                    "dst_column": dst_c,
+                    "is_one_to_many": True,
+                }
+            )
+
+        # Infer FKs for clinic_id, <stem>_id -> <stem>_master, and irregular overrides
+        for (s, tbl), info in grouped.items():
+            if info["relkind"] in ("v", "m") or tbl in SECURITY_TABLE_HINTS:
+                continue
+            for c in info["cols"]:
+                cname = c["name"]
+                if cname == "clinic_id":
+                    _add_inferred_fk(s, tbl, cname, "clinic_master")
+                elif cname in _IRREGULAR_FK_OVERRIDES:
+                    _add_inferred_fk(s, tbl, cname, _IRREGULAR_FK_OVERRIDES[cname])
+                elif cname.endswith("_id") and cname != "patient_id":
+                    stem = cname[:-3]
+                    _add_inferred_fk(s, tbl, cname, f"{stem}_master")
+
+        fk_src_map = {(r["src_table"].lower(), r["src_column"].lower()): r["dst_table"].lower() for r in fk_rows}
+        fk_src_set = set(fk_src_map.keys())
+        fk_dst_tables = {r["dst_table"].lower() for r in fk_rows}
+
+        in_degree: dict[str, int] = {}
+        for r in fk_rows:
+            dt = r["dst_table"].lower()
+            in_degree[dt] = in_degree.get(dt, 0) + 1
+
+        # Existing human-reviewed or LLM-enriched table domains & column roles (preserve edits)
+        existing_human: dict[str, tuple[str, bool, str, str]] = {}
+        try:
+            eh_rows = await conn.fetch(
+                "SELECT table_name, description, reviewed, domain, description_source FROM chatbot.catalog_tables WHERE description_source IN ('human', 'llm') OR reviewed = TRUE;"
+            )
+            for er in eh_rows:
+                existing_human[er["table_name"]] = (
+                    er["description"], bool(er["reviewed"]), er["domain"], er["description_source"]
+                )
+        except Exception:
+            pass
+
+        existing_reviewed_cols: dict[tuple[str, str], tuple[str, bool]] = {}
+        try:
+            rc_rows = await conn.fetch(
+                "SELECT table_name, column_name, role, value_indexable FROM chatbot.catalog_columns WHERE reviewed = TRUE;"
+            )
+            for rcr in rc_rows:
+                existing_reviewed_cols[(rcr["table_name"], rcr["column_name"])] = (
+                    rcr["role"],
+                    bool(rcr["value_indexable"]),
+                )
+        except Exception:
+            pass
+
+        existing_reviewed_domains = {t: v[2] for t, v in existing_human.items() if v[1] and v[2]}
+        table_domains = _classify_domains_for_tables(grouped, fk_rows, existing_reviewed_domains)
+
+        # Pre-classify column roles for all tables so patient_root & lookup detection use roles
+        pre_col_roles: dict[tuple[str, str], str] = {}
+        for (s, tbl), info in grouped.items():
+            for c in info["cols"]:
+                cname = c["name"]
+                if (tbl, cname) in existing_reviewed_cols:
+                    pre_col_roles[(tbl, cname)] = existing_reviewed_cols[(tbl, cname)][0]
+                else:
+                    fk_tgt = fk_src_map.get((tbl, cname))
+                    pre_col_roles[(tbl, cname)] = _classify_column_role(
+                        cname, c["type"], c["is_pk"], (tbl, cname) in fk_src_set, fk_target_table=fk_tgt
+                    )
+
+        # Identify patient_root dynamically from roles + inbound FK count (or settings override)
+        if settings.patient_root_table.strip():
+            patient_root_tbl = settings.patient_root_table.strip().split(".")[-1].lower()
+        else:
+            pr_candidates: list[tuple[int, str]] = []
+            for (_, tbl), info in grouped.items():
+                if info["relkind"] in ("v", "m") or tbl in SECURITY_TABLE_HINTS:
+                    continue
+                roles_in_tbl = {pre_col_roles[(tbl, c["name"])] for c in info["cols"]}
+                if "identifier" in roles_in_tbl and "name_part" in roles_in_tbl:
+                    pr_candidates.append((in_degree.get(tbl, 0), tbl))
+            if not pr_candidates:
+                raise RuntimeError(
+                    "Unable to determine patient_root table: no table has both 'identifier' and 'name_part' column roles. "
+                    "Set PATIENT_ROOT_TABLE in Settings to override."
+                )
+            pr_candidates.sort(key=lambda x: x[0], reverse=True)
+            top_deg = pr_candidates[0][0]
+            top_ties = [t for deg, t in pr_candidates if deg == top_deg]
+            if len(top_ties) > 1:
+                raise RuntimeError(
+                    f"Ambiguous patient_root table (tied at inbound FK count {top_deg}): {top_ties}. "
+                    "Set PATIENT_ROOT_TABLE in Settings to override."
+                )
+            patient_root_tbl = pr_candidates[0][1]
+
+        # Infer FKs from any table with `patient_id` -> patient_root.id
+        pr_pk_col = "id"
+        for (s, tbl), info in grouped.items():
+            if tbl == patient_root_tbl:
+                for c in info["cols"]:
+                    if c["is_pk"]:
+                        pr_pk_col = c["name"]
+                        break
+                break
+        for (s, tbl), info in grouped.items():
+            if info["relkind"] in ("v", "m") or tbl in SECURITY_TABLE_HINTS or tbl == patient_root_tbl:
+                continue
+            if any(c["name"] == "patient_id" for c in info["cols"]):
+                _add_inferred_fk(s, tbl, "patient_id", patient_root_tbl, pr_pk_col)
+
+        fk_src_map = {(r["src_table"].lower(), r["src_column"].lower()): r["dst_table"].lower() for r in fk_rows}
+        fk_src_set = set(fk_src_map.keys())
+        fk_dst_tables = {r["dst_table"].lower() for r in fk_rows}
+
+        # Existing hashes to skip unchanged embeddings
+        existing_hashes: dict[str, str] = {}
+        try:
+            for hr in await conn.fetch("SELECT table_name, text_hash FROM chatbot.catalog_tables WHERE embedding IS NOT NULL;"):
+                existing_hashes[hr["table_name"]] = hr["text_hash"]
+        except Exception:
+            pass
+
+        table_records: list[dict[str, Any]] = []
+        col_records: list[dict[str, Any]] = []
+        table_sigs: list[str] = []
+        new_snapshot_cols: dict[str, set[str]] = {}
+        twin_groups_seen: dict[str, list[str]] = {}
+
+        for (s, tbl), info in sorted(grouped.items()):
+            fq = tbl if s == "public" else f"{s}.{tbl}"
+            c_info = curated.get(fq) or curated.get(tbl) or curated.get(f"{s}.{tbl}") or {}
+            if not isinstance(c_info, dict):
+                c_info = {}
+
+            if info["relkind"] in ("v", "m"):
+                kind = "view"
+            elif tbl in SECURITY_TABLE_HINTS:
+                kind = "security"
+            elif tbl == patient_root_tbl:
+                kind = "patient_root"
+            elif c_info.get("kind") in ("lookup", "master") or tbl in fk_dst_tables or tbl.endswith("_lookup") or "mapping" in tbl:
+                kind = "lookup"
+            else:
+                kind = "table"
+
+            twin_grp = _detect_twin_group(tbl, all_base_names) if kind == "table" else None
+            if twin_grp:
+                twin_groups_seen.setdefault(twin_grp, []).append(fq)
+
+            # Description priority: human/llm DB edit > curated JSON > pg_description > auto-generated
+            if tbl in existing_human:
+                desc, reviewed, _, desc_src = existing_human[tbl]
+            elif c_info.get("description"):
+                desc = str(c_info["description"])
+                desc_src = "human"
+                reviewed = True
+            elif info["comment"]:
+                desc = str(info["comment"])
+                desc_src = "human"
+                reviewed = True
+            elif kind == "view":
+                topic = tbl[2:].replace("_", " ").replace(" all", "").strip()
+                desc = f"Unified active view across all clinics for {topic} with master names pre-joined."
+                desc_src = "auto"
+                reviewed = False
+            else:
+                col_preview = ", ".join(c["name"] for c in info["cols"][:8] if not c["is_sensitive"])
+                desc = f"Stores {tbl.replace('_', ' ')} records (schema: {s}). Key columns: {col_preview}."
+                desc_src = "auto"
+                reviewed = False
+
+            rules = c_info.get("business_rules", []) if isinstance(c_info.get("business_rules"), list) else []
+            col_names = [c["name"] for c in info["cols"]]
+            new_snapshot_cols[tbl] = set(col_names)
+            table_sigs.append(f"{s}.{tbl}:{','.join(col_names)}")
+
+            tbl_domain = table_domains.get(tbl, "general")
+            embed_text = f"{tbl} ({tbl_domain}): {desc} Columns: {', '.join(col_names[:25])}"
+            text_hash = hashlib.sha256(embed_text.encode("utf-8")).hexdigest()[:16]
+
+            curated_cols = {c["name"]: c for c in c_info.get("columns", []) if isinstance(c, dict) and "name" in c}
+            display_cols: list[str] = []
+            for c in info["cols"]:
+                cname = c["name"]
+                cc = curated_cols.get(cname, {})
+                col_desc = cc.get("description", cname.replace("_", " "))
+                allowed_vals = cc.get("allowed_values")
+                is_fk_col = (tbl, cname) in fk_src_set
+                col_role = pre_col_roles.get((tbl, cname), "other")
+                col_reviewed = (tbl, cname) in existing_reviewed_cols
+                if col_reviewed:
+                    val_idx = existing_reviewed_cols[(tbl, cname)][1]
+                else:
+                    val_idx = (col_role in ("label", "category")) and (not c["is_sensitive"]) and (tbl != patient_root_tbl)
+                if not c["is_sensitive"] and col_role in ("label", "category", "date", "measure") and len(display_cols) < 14:
+                    display_cols.append(cname)
+                c_hash = hashlib.sha256(f"{tbl}.{cname}:{c['type']}:{col_desc}".encode("utf-8")).hexdigest()[:16]
+                col_records.append(
+                    {
+                        "table_name": tbl,
+                        "column_name": cname,
+                        "data_type": c["type"],
+                        "role": col_role,
+                        "value_indexable": val_idx,
+                        "reviewed": col_reviewed,
+                        "is_pk": c["is_pk"],
+                        "is_fk": is_fk_col,
+                        "is_array": c["is_array"],
+                        "is_sensitive": c["is_sensitive"],
+                        "description": col_desc,
+                        "allowed_values": allowed_vals,
+                        "text_hash": c_hash,
+                    }
+                )
+
+            table_records.append(
+                {
+                    "table_name": tbl,
+                    "schema_name": s,
+                    "domain": tbl_domain,
+                    "kind": kind,
+                    "description": desc,
+                    "description_source": desc_src,
+                    "reviewed": reviewed,
+                    "business_rules": rules,
+                    "display_columns": display_cols,
+                    "is_active_col": info["is_active_col"],
+                    "twin_group": twin_grp,
+                    "text_hash": text_hash,
+                    "embed_text": embed_text,
+                    "needs_embed": existing_hashes.get(tbl) != text_hash,
+                }
+            )
+
+        # Enrich auto-generated descriptions with gpt-4o-mini (<=150 words) before embedding
+        if compute_embeddings and (settings.openai_api_key or "").strip():
+            auto_tables = [t for t in table_records if t["description_source"] == "auto" and t["kind"] != "security"]
+            if auto_tables:
+                fk_by_tbl: dict[str, list[str]] = {}
+                for fr in fk_rows:
+                    fk_by_tbl.setdefault(fr["src_table"].lower(), []).append(
+                        f"{fr['src_column']}->{fr['dst_table']}.{fr['dst_column']}"
+                    )
+                sem = asyncio.Semaphore(8)
+                client = llm_client._get_client()
+
+                async def _enrich_one(t_rec: dict[str, Any]) -> None:
+                    tname = t_rec["table_name"]
+                    cols_str = ", ".join(
+                        c["column_name"] for c in col_records if c["table_name"] == tname and not c["is_sensitive"]
+                    )[:600]
+                    fks_str = ", ".join(fk_by_tbl.get(tname, [])[:8]) or "none"
+                    prompt_txt = (
+                        f"Table: {t_rec['schema_name']}.{tname} (kind={t_rec['kind']}, domain={t_rec['domain']})\n"
+                        f"Columns: {cols_str}\n"
+                        f"FKs: {fks_str}\n"
+                        "Write a concise <=150-word clinical summary covering: (1) clinical purpose, "
+                        "(2) cryptic column meanings, (3) doctor phrasing/synonyms, and (4) key FK joins."
+                    )
+                    async with sem:
+                        try:
+                            resp = await client.chat.completions.create(
+                                model=settings.intent_model or "gpt-4o-mini",
+                                temperature=0.0,
+                                max_tokens=220,
+                                messages=[
+                                    {"role": "system", "content": "You summarize clinical PostgreSQL tables concisely for NL2SQL retrieval."},
+                                    {"role": "user", "content": prompt_txt},
+                                ],
+                            )
+                            summary = (resp.choices[0].message.content or "").strip()
+                            if summary:
+                                t_rec["description"] = summary
+                                t_rec["description_source"] = "llm"
+                                t_rec["embed_text"] = f"{tname} ({t_rec['domain']}): {summary} Columns: {cols_str}"
+                                t_rec["text_hash"] = hashlib.sha256(t_rec["embed_text"].encode("utf-8")).hexdigest()[:16]
+                                t_rec["needs_embed"] = existing_hashes.get(tname) != t_rec["text_hash"]
+                        except Exception as exc:
+                            logger.warning("LLM description enrichment skipped for '%s': %s", tname, exc)
+
+                await asyncio.gather(*[_enrich_one(t) for t in auto_tables])
+
+        # Compute embeddings in batches for changed tables only (retry + bisect on failure)
+        table_embeddings: dict[str, list[float]] = {}
+        failed_embed_ids: list[str] = []
+        skipped_embed_count = len(table_records) - len([t for t in table_records if t["needs_embed"]])
+        if compute_embeddings:
+            to_embed = [t for t in table_records if t["needs_embed"]]
+
+            async def _embed_with_bisect(batch_items: list[dict[str, Any]]) -> None:
+                if not batch_items:
+                    return
+                last_err: Exception | None = None
+                for attempt in range(max(1, settings.embed_max_retries)):
+                    try:
+                        vecs, _ = await llm_client.embed_texts([b["embed_text"] for b in batch_items])
+                        for b, v in zip(batch_items, vecs):
+                            table_embeddings[b["table_name"]] = v
+                        return
+                    except Exception as exc:
+                        last_err = exc
+                        if attempt + 1 < settings.embed_max_retries:
+                            await asyncio.sleep(0.5 * (2 ** attempt))
+
+                if len(batch_items) == 1:
+                    tid = batch_items[0]["table_name"]
+                    logger.error("Embedding failed for table '%s': %s", tid, last_err)
+                    failed_embed_ids.append(tid)
+                    return
+
+                mid = len(batch_items) // 2
+                await _embed_with_bisect(batch_items[:mid])
+                await _embed_with_bisect(batch_items[mid:])
+
+            for i in range(0, len(to_embed), 64):
+                await _embed_with_bisect(to_embed[i : i + 64])
+
+            summary_msg = (
+                f"Embedding summary: embedded={len(table_embeddings)}, "
+                f"skipped={skipped_embed_count}, failed={len(failed_embed_ids)} "
+                f"(failed_ids={failed_embed_ids})"
+            )
+            print(summary_msg)
+            logger.info(summary_msg)
+
+        # Generate proposed unified views file for twin groups missing a v_* view (for human review)
+        existing_views = {t["table_name"] for t in table_records if t["kind"] == "view"}
+        proposed_sql_lines: list[str] = []
+        for stem, fq_list in sorted(twin_groups_seen.items()):
+            if not any(stem in v for v in existing_views) and len(fq_list) >= 2:
+                proposed_sql_lines.append(f"-- Proposed unified view for twin group '{stem}' ({', '.join(fq_list)})")
+                proposed_sql_lines.append(f"-- CREATE OR REPLACE VIEW public.v_{stem}_all AS ...")
+        if proposed_sql_lines:
+            prop_dir = Path(__file__).resolve().parent.parent.parent / "migrations" / "_proposed"
+            prop_dir.mkdir(parents=True, exist_ok=True)
+            prop_path = prop_dir / "proposed_unified_views.sql"
+            prop_path.write_text("\n".join(proposed_sql_lines) + "\n", encoding="utf-8")
+
+        catalog_version = compute_catalog_version(alembic_rev, table_sigs)
+
+        # Write catalog tables, columns, FKs, values, examples, synonyms in one transaction
+        async with conn.transaction():
+            for t in table_records:
+                emb = table_embeddings.get(t["table_name"])
+                emb_param = (
+                    ("[" + ",".join(f"{x:.6f}" for x in emb) + "]")
+                    if (emb is not None and has_vector)
+                    else emb
+                )
+                tsv_text = f"{t['table_name'].replace('_', ' ')} {t['domain']} {t['description']}"
+                if emb is not None:
+                    await conn.execute(
+                        """
+                        INSERT INTO chatbot.catalog_tables (
+                            table_name, schema_name, domain, kind, description, description_source,
+                            reviewed, business_rules, display_columns, is_active_col, twin_group, text_hash, embedding, tsv, updated_at
+                        ) VALUES (
+                            $1, $2, $3, $4, $5, $6,
+                            $7, $8::jsonb, $9, $10, $11, $12, $13, to_tsvector('english', $14), now()
+                        )
+                        ON CONFLICT (table_name) DO UPDATE SET
+                            schema_name = EXCLUDED.schema_name,
+                            domain = EXCLUDED.domain,
+                            kind = EXCLUDED.kind,
+                            description = EXCLUDED.description,
+                            description_source = EXCLUDED.description_source,
+                            reviewed = EXCLUDED.reviewed,
+                            business_rules = EXCLUDED.business_rules,
+                            display_columns = EXCLUDED.display_columns,
+                            is_active_col = EXCLUDED.is_active_col,
+                            twin_group = EXCLUDED.twin_group,
+                            text_hash = EXCLUDED.text_hash,
+                            embedding = EXCLUDED.embedding,
+                            tsv = EXCLUDED.tsv,
+                            updated_at = now();
+                        """,
+                        t["table_name"], t["schema_name"], t["domain"], t["kind"],
+                        t["description"], t["description_source"], t["reviewed"],
+                        json.dumps(t["business_rules"]), t["display_columns"], t["is_active_col"], t["twin_group"],
+                        t["text_hash"], emb_param, tsv_text,
+                    )
+                else:
+                    await conn.execute(
+                        """
+                        INSERT INTO chatbot.catalog_tables (
+                            table_name, schema_name, domain, kind, description, description_source,
+                            reviewed, business_rules, display_columns, is_active_col, twin_group, text_hash, tsv, updated_at
+                        ) VALUES (
+                            $1, $2, $3, $4, $5, $6,
+                            $7, $8::jsonb, $9, $10, $11, $12, to_tsvector('english', $13), now()
+                        )
+                        ON CONFLICT (table_name) DO UPDATE SET
+                            schema_name = EXCLUDED.schema_name,
+                            domain = EXCLUDED.domain,
+                            kind = EXCLUDED.kind,
+                            description = EXCLUDED.description,
+                            description_source = EXCLUDED.description_source,
+                            reviewed = EXCLUDED.reviewed,
+                            business_rules = EXCLUDED.business_rules,
+                            display_columns = EXCLUDED.display_columns,
+                            is_active_col = EXCLUDED.is_active_col,
+                            twin_group = EXCLUDED.twin_group,
+                            text_hash = EXCLUDED.text_hash,
+                            tsv = EXCLUDED.tsv,
+                            updated_at = now();
+                        """,
+                        t["table_name"], t["schema_name"], t["domain"], t["kind"],
+                        t["description"], t["description_source"], t["reviewed"],
+                        json.dumps(t["business_rules"]), t["display_columns"], t["is_active_col"], t["twin_group"],
+                        t["text_hash"], tsv_text,
+                    )
+
+            for c in col_records:
+                await conn.execute(
+                    """
+                    INSERT INTO chatbot.catalog_columns (
+                        table_name, column_name, data_type, role, value_indexable, reviewed,
+                        is_pk, is_fk, is_array, is_sensitive, description, allowed_values, text_hash
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)
+                    ON CONFLICT (table_name, column_name) DO UPDATE SET
+                        data_type = EXCLUDED.data_type,
+                        role = CASE WHEN chatbot.catalog_columns.reviewed THEN chatbot.catalog_columns.role ELSE EXCLUDED.role END,
+                        value_indexable = CASE WHEN chatbot.catalog_columns.reviewed THEN chatbot.catalog_columns.value_indexable ELSE EXCLUDED.value_indexable END,
+                        is_pk = EXCLUDED.is_pk,
+                        is_fk = EXCLUDED.is_fk,
+                        is_array = EXCLUDED.is_array,
+                        is_sensitive = EXCLUDED.is_sensitive,
+                        description = EXCLUDED.description,
+                        allowed_values = EXCLUDED.allowed_values,
+                        text_hash = EXCLUDED.text_hash;
+                    """,
+                    c["table_name"], c["column_name"], c["data_type"], c["role"],
+                    c["value_indexable"], c["reviewed"],
+                    c["is_pk"], c["is_fk"], c["is_array"], c["is_sensitive"],
+                    c["description"],
+                    json.dumps(c["allowed_values"]) if c["allowed_values"] is not None else None,
+                    c["text_hash"],
+                )
+
+            await conn.execute("DELETE FROM chatbot.catalog_fks;")
+            for r in fk_rows:
+                await conn.execute(
+                    """
+                    INSERT INTO chatbot.catalog_fks (src_table, src_column, dst_table, dst_column, is_one_to_many)
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT DO NOTHING;
+                    """,
+                    r["src_table"].lower(), r["src_column"].lower(),
+                    r["dst_table"].lower(), r["dst_column"].lower(),
+                    bool(r["is_one_to_many"]),
+                )
+            # Connect views with a patient FK column to patient_root so FK graph joins views to patient_root
+            pr_fk_cols = {r["src_column"].lower(): r["dst_column"].lower() for r in fk_rows if r["dst_table"].lower() == patient_root_tbl}
+            for t in table_records:
+                if t["kind"] == "view":
+                    v_cols = {c["column_name"] for c in col_records if c["table_name"] == t["table_name"]}
+                    for fk_col, dst_col in pr_fk_cols.items():
+                        if fk_col in v_cols:
+                            await conn.execute(
+                                """
+                                INSERT INTO chatbot.catalog_fks (src_table, src_column, dst_table, dst_column, is_one_to_many)
+                                VALUES ($1, $2, $3, $4, TRUE)
+                                ON CONFLICT DO NOTHING;
+                                """,
+                                t["table_name"],
+                                fk_col,
+                                patient_root_tbl,
+                                dst_col,
+                            )
+
+            # Seed examples from curated JSON
+            for k, info in curated.items():
+                if not isinstance(info, dict):
+                    continue
+                tbl_name = k.split(".")[-1].lower()
+                for ex in info.get("example_queries", []):
+                    q = ex.get("question") or ex.get("q") or ""
+                    sql = ex.get("sql") or ""
+                    if not q or not sql:
+                        continue
+                    ex_hash = hashlib.sha256(f"{q}::{sql}".encode("utf-8")).hexdigest()[:16]
+                    exists = await conn.fetchval(
+                        "SELECT 1 FROM chatbot.catalog_examples WHERE text_hash = $1;", ex_hash
+                    )
+                    if not exists:
+                        await conn.execute(
+                            """
+                            INSERT INTO chatbot.catalog_examples (id, question, sql, tables, verified, source, text_hash)
+                            VALUES ($1, $2, $3, $4, TRUE, 'seed', $5);
+                            """,
+                            uuid.uuid4(), q, sql, [tbl_name], ex_hash,
+                        )
+
+            # Compute text-embedding-3-small embeddings for verified catalog_examples missing embeddings
+            if compute_embeddings and (settings.openai_api_key or "").strip():
+                ex_missing = await conn.fetch(
+                    "SELECT id, question, sql FROM chatbot.catalog_examples WHERE verified = TRUE AND embedding IS NULL;"
+                )
+                for i in range(0, len(ex_missing), 64):
+                    batch = ex_missing[i : i + 64]
+                    try:
+                        vecs, _ = await llm_client.embed_texts([str(r["question"]) for r in batch])
+                        for r, v in zip(batch, vecs):
+                            emb_val = ("[" + ",".join(f"{x:.6f}" for x in v) + "]") if has_vector else v
+                            await conn.execute(
+                                "UPDATE chatbot.catalog_examples SET embedding = $1 WHERE id = $2;",
+                                emb_val,
+                                r["id"],
+                            )
+                    except Exception as exc:
+                        logger.warning("Example embedding batch failed: %s", exc)
+
+            # Build catalog_values from lookup tables and value_indexable label/category columns
+            await _rebuild_catalog_values(conn, grouped, table_records, col_records, fk_rows)
+            await _rebuild_catalog_scopes(conn, grouped, table_records, col_records, fk_rows)
+
+            # Migrate synonyms from public.chatbot_schema_synonyms if present
+            try:
+                async with conn.transaction():
+                    syn_rows = await conn.fetch("SELECT keyword, target_table, weight FROM public.chatbot_schema_synonyms;")
+                    for sr in syn_rows:
+                        await conn.execute(
+                            """
+                            INSERT INTO chatbot.catalog_synonyms (keyword, target_table, weight, source)
+                            VALUES ($1, $2, $3, 'seed')
+                            ON CONFLICT (keyword, target_table) DO UPDATE SET weight = EXCLUDED.weight;
+                            """,
+                            str(sr["keyword"]).lower().strip(),
+                            str(sr["target_table"]).lower().strip(),
+                            int(sr["weight"]),
+                        )
+            except Exception:
+                pass
+
+            await conn.execute("DELETE FROM chatbot.catalog_view_sources;")
+            for vname, base_t, b_idx in view_lineage_rows:
+                await conn.execute(
+                    """
+                    INSERT INTO chatbot.catalog_view_sources (view_name, base_table, branch_idx)
+                    VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+                    """,
+                    vname,
+                    base_t,
+                    b_idx,
+                )
+
+            if not failed_embed_ids:
+                await conn.execute(
+                    """
+                    INSERT INTO chatbot.catalog_meta (key, value, updated_at)
+                    VALUES ('catalog_version', $1, now())
+                    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+                    """,
+                    catalog_version,
+                )
+            else:
+                logger.warning("Catalog version NOT marked complete due to %d failed embeddings.", len(failed_embed_ids))
+            await build_catalog_vocab(conn)
+
+    return {
+        "catalog_version": catalog_version if not failed_embed_ids else None,
+        "complete": not failed_embed_ids,
+        "tables_indexed": len(table_records),
+        "columns_indexed": len(col_records),
+        "fks_indexed": len(fk_rows),
+        "embeddings_computed": len(table_embeddings),
+        "embeddings_skipped": skipped_embed_count,
+        "failed_embeddings": failed_embed_ids,
+        "has_pgvector": has_vector,
+    }
+
+
+async def _rebuild_catalog_values(
+    conn: Any,
+    grouped: dict[tuple[str, str], dict[str, Any]],
+    table_records: list[dict[str, Any]],
+    col_records: list[dict[str, Any]],
+    fk_rows: list[Any],
+) -> None:
+    """Index distinct lookup values from FK-targeted/lookup tables and value_indexable label/category columns."""
+    tbl_meta = {t["table_name"]: t for t in table_records}
+    schema_by_tbl = {tbl: s for (s, tbl) in grouped}
+    fk_targets = {r["dst_table"].lower() for r in fk_rows}
+    max_distinct = settings.value_index_max_distinct
+
+    for c in col_records:
+        tbl = c["table_name"]
+        cname = c["column_name"]
+        tinfo = tbl_meta.get(tbl)
+        if not tinfo or tinfo["kind"] in ("security", "patient_root"):
+            continue
+        if c["role"] not in ("label", "category") or not c["value_indexable"] or c["is_sensitive"]:
+            continue
+        # Index columns on lookup/FK-target tables, or explicitly value_indexable label/category columns
+        is_lookup = tinfo["kind"] == "lookup" or tbl in fk_targets
+        if not is_lookup and not c.get("reviewed"):
+            continue
+        schema = schema_by_tbl.get(tbl, tinfo["schema_name"])
+        try:
+            distinct_cnt = await conn.fetchval(
+                f"SELECT COUNT(DISTINCT {cname}) FROM {schema}.{tbl} WHERE {cname} IS NOT NULL;"
+            )
+            if not distinct_cnt or int(distinct_cnt) > max_distinct:
+                continue
+            rows = await conn.fetch(
+                f"SELECT DISTINCT {cname} AS val FROM {schema}.{tbl} WHERE {cname} IS NOT NULL LIMIT $1;",
+                max_distinct,
+            )
+            entity_type = tbl.replace("_lookup", "")
+            for r in rows:
+                val = str(r["val"]).strip()
+                if len(val) < 2:
+                    continue
+                await conn.execute(
+                    """
+                    INSERT INTO chatbot.catalog_values (entity_type, value, normalized_value, target_table, target_column)
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT DO NOTHING;
+                    """,
+                    entity_type, val, val.lower(), tbl, cname,
+                )
+        except Exception as exc:
+            logger.debug("Skipping value indexing for %s.%s: %s", tbl, cname, exc)
+
+
+async def _rebuild_catalog_scopes(
+    conn: Any,
+    grouped: dict[tuple[str, str], dict[str, Any]],
+    table_records: list[dict[str, Any]],
+    col_records: list[dict[str, Any]],
+    fk_rows: list[Any],
+) -> None:
+    """Populate chatbot.catalog_scopes from stored domains, non-public schemas, and clinic lookup values."""
+    await conn.execute("DELETE FROM chatbot.catalog_scopes;")
+    seen: set[str] = set()
+
+    async def _add_scope(val: str, stype: str, src: str) -> None:
+        v = (val or "").strip().lower()
+        if len(v) < 2 or v in seen:
+            return
+        seen.add(v)
+        await conn.execute(
+            """
+            INSERT INTO chatbot.catalog_scopes (scope_value, scope_type, source_table)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (scope_value) DO UPDATE SET scope_type = EXCLUDED.scope_type, source_table = EXCLUDED.source_table, updated_at = now();
+            """,
+            v, stype, src,
+        )
+
+    for t in table_records:
+        if t["kind"] == "security":
+            continue
+        if t["schema_name"] != "public":
+            await _add_scope(t["schema_name"], "schema", t["table_name"])
+
+    for t in table_records:
+        if t["kind"] == "security":
+            continue
+        if t["domain"] and t["domain"] != "general":
+            await _add_scope(t["domain"], "domain", t["table_name"])
+
+    # Clinic names from lookup tables targeted by clinic_ref columns
+    clinic_ref_cols = {(c["table_name"], c["column_name"]) for c in col_records if c["role"] == "clinic_ref"}
+    clinic_tables: set[str] = set()
+    for fk in fk_rows:
+        if (fk["src_table"].lower(), fk["src_column"].lower()) in clinic_ref_cols:
+            clinic_tables.add(fk["dst_table"].lower())
+
+    schema_by_tbl = {tbl: s for (s, tbl) in grouped}
+    for ctbl in clinic_tables:
+        label_cols = [c["column_name"] for c in col_records if c["table_name"] == ctbl and c["role"] in ("label", "category") and not c["is_sensitive"]]
+        if not label_cols:
+            continue
+        schema = schema_by_tbl.get(ctbl, "public")
+        try:
+            rows = await conn.fetch(f"SELECT DISTINCT {label_cols[0]} AS val FROM {schema}.{ctbl} WHERE {label_cols[0]} IS NOT NULL LIMIT 100;")
+            for r in rows:
+                await _add_scope(str(r["val"]), "clinic", ctbl)
+        except Exception:
+            pass

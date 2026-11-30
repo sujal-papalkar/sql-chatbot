@@ -20,7 +20,22 @@ import {
   CheckCircle2,
   Trash2,
 } from "lucide-react";
-import { ROLE_TOKENS, QUICK_PROMPTS } from "./tokens";
+import { DEV_ROLES } from "./tokens";
+
+function renderFormattedAnswer(text) {
+  if (!text) return null;
+  const cleaned = String(text).replace(/^###\s+/gm, "");
+  const parts = cleaned.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>;
+    }
+    return part.replace(/\*/g, "");
+  });
+}
+
+const APP_NAME = import.meta.env.VITE_APP_NAME || "Clinical Analytics";
+const EXPORT_POLL_MAX_SECONDS = Number(import.meta.env.VITE_EXPORT_POLL_MAX_SECONDS || 30);
 
 export default function App() {
   const [messages, setMessages] = useState(() => {
@@ -31,6 +46,13 @@ export default function App() {
       return [];
     }
   });
+  const [conversationId, setConversationId] = useState(() => {
+    try {
+      return localStorage.getItem("sql_chatbot_conversation_id") || null;
+    } catch {
+      return null;
+    }
+  });
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedRole, setSelectedRole] = useState("doctor");
@@ -38,13 +60,36 @@ export default function App() {
   const [exportFormat, setExportFormat] = useState(""); // "" | "pdf" | "excel" | "word"
   const [copiedSql, setCopiedSql] = useState(null);
   const [customToken, setCustomToken] = useState("");
+  const [devToken, setDevToken] = useState("");
+  const [tablesLoaded, setTablesLoaded] = useState(null);
   const [showTokenModal, setShowTokenModal] = useState(false);
 
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
 
   // Active token
-  const activeToken = customToken.trim() || ROLE_TOKENS[selectedRole]?.token || "";
+  const activeToken = customToken.trim() || devToken || "";
+
+  // Fetch dev token when running in Vite dev mode
+  useEffect(() => {
+    if (!import.meta.env.DEV || customToken.trim()) return;
+    let cancelled = false;
+    fetch("/api/dev/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: selectedRole }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.token) {
+          setDevToken(data.token);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRole, customToken]);
 
   // Auto-scroll to bottom
   const scrollToBottom = () => {
@@ -65,6 +110,10 @@ export default function App() {
     try {
       const res = await fetch("/health");
       if (res.ok) {
+        const body = await res.json().catch(() => null);
+        if (body && typeof body.tables_loaded === "number") {
+          setTablesLoaded(body.tables_loaded);
+        }
         setBackendOnline(true);
       } else {
         setBackendOnline(false);
@@ -79,6 +128,73 @@ export default function App() {
     const interval = setInterval(checkHealth, 15000);
     return () => clearInterval(interval);
   }, []);
+
+  // Poll an export job with gentle backoff up to EXPORT_POLL_MAX_SECONDS
+  const pollExportJob = async (jobId) => {
+    const deadline = Date.now() + EXPORT_POLL_MAX_SECONDS * 1000;
+    let delayMs = 600;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, delayMs));
+      const jobRes = await fetch(`/api/files/jobs/${jobId}`, {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (jobRes.ok) {
+        const job = await jobRes.json();
+        if (job.status === "done" && job.download_url) {
+          return { downloadUrl: job.download_url };
+        }
+        if (job.status === "failed") {
+          throw new Error(job.error || "Export job failed");
+        }
+      }
+      delayMs = Math.min(2500, Math.round(delayMs * 1.25));
+    }
+    return { pending: true, jobId };
+  };
+
+  const handleRetryExportPoll = async (msgId, jobId) => {
+    try {
+      const res = await pollExportJob(jobId);
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== msgId) return m;
+          const nextData = { ...m.data };
+          if (res.downloadUrl) {
+            nextData.file_download_url = res.downloadUrl;
+            delete nextData.export_pending_job_id;
+          }
+          return { ...m, data: nextData };
+        })
+      );
+    } catch (err) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msgId
+            ? { ...m, data: { ...m.data, export_error: err.message || "Export job failed" } }
+            : m
+        )
+      );
+    }
+  };
+
+  const handleDownloadFile = async (url) => {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${activeToken}` },
+    });
+    if (!res.ok) {
+      throw new Error(`Download failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const urlObj = new URL(url, window.location.origin);
+    a.href = objUrl;
+    a.download = urlObj.searchParams.get("name") || "Report";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objUrl);
+  };
 
   // Handle Send Question
   const handleSend = async (questionText = input, forcedFormat = exportFormat) => {
@@ -104,24 +220,33 @@ export default function App() {
     setLoading(true);
 
     try {
-      const recentHistory = messages.slice(-8).map((m) => ({
-        sender: m.sender,
-        text: m.text || (m.data && m.data.answer) || (m.data && m.data.question) || "",
-      }));
-
       const response = await fetch("/chat/query", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${activeToken}`,
         },
-        body: JSON.stringify({ question: finalQuestion, history: recentHistory }),
+        body: JSON.stringify({ conversation_id: conversationId, message: finalQuestion }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(data.detail || "Request failed");
+      }
+
+      if (data.conversation_id) {
+        setConversationId(data.conversation_id);
+        try { localStorage.setItem("sql_chatbot_conversation_id", data.conversation_id); } catch {}
+      }
+
+      if (data.file_job_id) {
+        const pollRes = await pollExportJob(data.file_job_id);
+        if (pollRes.downloadUrl) {
+          data.file_download_url = pollRes.downloadUrl;
+        } else if (pollRes.pending) {
+          data.export_pending_job_id = pollRes.jobId;
+        }
       }
 
       const botMessage = {
@@ -193,7 +318,7 @@ export default function App() {
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <h1 style={{ fontSize: "1.125rem", fontWeight: 700, color: "#0f172a", letterSpacing: "-0.01em" }}>
-                  Rasayu Clinic
+                  {APP_NAME}
                 </h1>
                 <span
                   style={{
@@ -205,7 +330,7 @@ export default function App() {
                     color: "#0f766e",
                   }}
                 >
-                  PostgreSQL 474 Tables
+                  {tablesLoaded !== null ? `PostgreSQL ${tablesLoaded} Tables` : "PostgreSQL"}
                 </span>
               </div>
               <p style={{ fontSize: "0.75rem", color: "#64748b" }}>
@@ -250,8 +375,8 @@ export default function App() {
                 border: "1px solid #e2e8f0",
               }}
             >
-              {Object.keys(ROLE_TOKENS).map((key) => {
-                const r = ROLE_TOKENS[key];
+              {Object.keys(DEV_ROLES).map((key) => {
+                const r = DEV_ROLES[key];
                 const active = selectedRole === key;
                 return (
                   <button
@@ -344,7 +469,7 @@ export default function App() {
               </button>
             </div>
             <p style={{ fontSize: "0.75rem", color: "#64748b", marginBottom: 10 }}>
-              Current Role: <strong>{ROLE_TOKENS[selectedRole]?.label}</strong> — {ROLE_TOKENS[selectedRole]?.subtitle}
+              Current Role: <strong>{DEV_ROLES[selectedRole]?.label}</strong> — {DEV_ROLES[selectedRole]?.subtitle}
             </p>
             <textarea
               value={activeToken}
@@ -408,66 +533,8 @@ export default function App() {
             </h2>
             <p style={{ fontSize: "0.9rem", color: "#64748b", maxWidth: 540, margin: "0 auto 28px auto", lineHeight: 1.5 }}>
               Ask questions in natural language. The service securely generates PostgreSQL queries across{" "}
-              <strong>474 Rasayu Clinic tables</strong> (Patients, Baseline History, Allopathy & Ayurveda Diagnoses, Chemo/Radiation, Diet).
+              <strong>{tablesLoaded !== null ? `${tablesLoaded} ${APP_NAME} tables` : `${APP_NAME} tables`}</strong>.
             </p>
-
-            {/* Quick Prompt Cards */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-                gap: 12,
-                maxWidth: 860,
-                margin: "0 auto",
-                textAlign: "left",
-              }}
-            >
-              {QUICK_PROMPTS.map((item, idx) => (
-                <div
-                  key={idx}
-                  onClick={() => handleSend(item.prompt)}
-                  style={{
-                    backgroundColor: "#ffffff",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: 10,
-                    padding: "14px 16px",
-                    cursor: "pointer",
-                    transition: "all 0.2s ease",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = "#0d9488";
-                    e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(13, 148, 136, 0.1)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = "#e2e8f0";
-                    e.currentTarget.style.transform = "none";
-                    e.currentTarget.style.boxShadow = "0 1px 3px rgba(0,0,0,0.03)";
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                    <span
-                      style={{
-                        fontSize: "0.68rem",
-                        fontWeight: 600,
-                        color: "#0f766e",
-                        backgroundColor: "#f0fdfa",
-                        padding: "2px 8px",
-                        borderRadius: 9999,
-                      }}
-                    >
-                      {item.category}
-                    </span>
-                    <span style={{ fontSize: "0.8rem", color: "#94a3b8" }}>➔</span>
-                  </div>
-                  <h4 style={{ fontSize: "0.85rem", fontWeight: 600, color: "#1e293b", marginBottom: 2 }}>
-                    {item.title}
-                  </h4>
-                  <p style={{ fontSize: "0.75rem", color: "#64748b" }}>"{item.prompt}"</p>
-                </div>
-              ))}
-            </div>
           </div>
         )}
 
@@ -580,12 +647,11 @@ export default function App() {
                             <Clock size={12} /> {msg.data.elapsed_ms}ms
                           </span>
                         )}
-                        {/* Download link if exported */}
+                        {/* Download button if exported */}
                         {msg.data.file_download_url && (
-                          <a
-                            href={msg.data.file_download_url}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadFile(msg.data.file_download_url)}
                             style={{
                               display: "flex",
                               alignItems: "center",
@@ -597,11 +663,37 @@ export default function App() {
                               border: "1px solid #99f6e4",
                               padding: "4px 10px",
                               borderRadius: 6,
-                              textDecoration: "none",
+                              cursor: "pointer",
                             }}
                           >
                             <Download size={14} /> Download File
-                          </a>
+                          </button>
+                        )}
+                        {msg.data.export_pending_job_id && !msg.data.file_download_url && (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.75rem", color: "#b45309" }}>
+                            Still preparing your file (Job {msg.data.export_pending_job_id})
+                            <button
+                              type="button"
+                              onClick={() => handleRetryExportPoll(msg.id, msg.data.export_pending_job_id)}
+                              style={{
+                                fontSize: "0.72rem",
+                                fontWeight: 600,
+                                color: "#0f766e",
+                                background: "#f0fdfa",
+                                border: "1px solid #99f6e4",
+                                borderRadius: 6,
+                                padding: "2px 8px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Retry
+                            </button>
+                          </span>
+                        )}
+                        {msg.data.export_error && (
+                          <span style={{ fontSize: "0.75rem", color: "#dc2626" }}>
+                            Export failed: {msg.data.export_error}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -616,7 +708,7 @@ export default function App() {
                         marginBottom: 16,
                       }}
                     >
-                      {msg.data.answer}
+                      {renderFormattedAnswer(msg.data.answer)}
                     </div>
 
                     {/* Tables Result */}
@@ -633,72 +725,6 @@ export default function App() {
                         ))}
                       </div>
                     )}
-
-                    {/* Follow-up question chip */}
-                    {msg.data.follow_up_question && (
-                      <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px dashed #e2e8f0" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
-                          <Sparkles size={14} color="#0d9488" />
-                          <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "#64748b" }}>
-                            Suggested Follow-up:
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => handleSend(msg.data.follow_up_question)}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 6,
-                            backgroundColor: "#f0fdfa",
-                            border: "1px solid #99f6e4",
-                            color: "#0f766e",
-                            borderRadius: 8,
-                            padding: "6px 12px",
-                            fontSize: "0.8rem",
-                            fontWeight: 500,
-                            cursor: "pointer",
-                            textAlign: "left",
-                          }}
-                        >
-                          "{msg.data.follow_up_question}" ➔
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Feedback buttons */}
-                    <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8 }}>
-                      <span style={{ fontSize: "0.72rem", color: "#94a3b8" }}>Helpful?</span>
-                      {["up", "down"].map((rating) => (
-                        <button
-                          key={rating}
-                          onClick={() => {
-                            const activeToken = localStorage.getItem("jwt_token") || "";
-                            fetch("/feedback", {
-                              method: "POST",
-                              headers: {
-                                "Content-Type": "application/json",
-                                ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
-                              },
-                              body: JSON.stringify({
-                                question: msg.data.question || "",
-                                rating,
-                                sql: msg.data.tables?.[0]?.sql || null,
-                              }),
-                            }).catch(() => {});
-                          }}
-                          style={{
-                            border: "1px solid #e2e8f0",
-                            background: "#f8fafc",
-                            borderRadius: 6,
-                            padding: "2px 8px",
-                            fontSize: "0.75rem",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {rating === "up" ? "👍" : "👎"}
-                        </button>
-                      ))}
-                    </div>
                   </div>
                 </div>
               )}
@@ -733,7 +759,7 @@ export default function App() {
             <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#64748b", padding: "10px 0" }}>
               <RefreshCw size={18} className="pulse-dot" color="#0d9488" />
               <span style={{ fontSize: "0.85rem", fontStyle: "italic" }}>
-                AI is inspecting Rasayu schema and running PostgreSQL query...
+                AI is inspecting clinical schema and running PostgreSQL query...
               </span>
             </div>
           )}
@@ -769,8 +795,6 @@ export default function App() {
               {[
                 { label: "Standard View", val: "" },
                 { label: "📄 PDF Report", val: "pdf" },
-                { label: "📊 Excel File", val: "excel" },
-                { label: "📝 Word Doc", val: "word" },
               ].map((f) => (
                 <button
                   key={f.val}
@@ -797,7 +821,11 @@ export default function App() {
               <button
                 onClick={() => {
                   setMessages([]);
-                  try { localStorage.removeItem("sql_chatbot_history"); } catch {}
+                  setConversationId(null);
+                  try {
+                    localStorage.removeItem("sql_chatbot_history");
+                    localStorage.removeItem("sql_chatbot_conversation_id");
+                  } catch {}
                 }}
                 style={{
                   background: "none",
@@ -835,7 +863,7 @@ export default function App() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Ask anything about Rasayu Clinic data (as ${ROLE_TOKENS[selectedRole]?.label})...`}
+              placeholder={`Ask anything about ${APP_NAME} data (as ${DEV_ROLES[selectedRole]?.label})...`}
               style={{
                 flex: 1,
                 border: "none",

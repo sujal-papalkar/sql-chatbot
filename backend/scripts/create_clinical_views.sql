@@ -1,6 +1,7 @@
 -- Cross-Clinic Clinical Views for Rasayu SQL Chatbot
 -- Run as database admin/migration step against rasayu_DB.
 
+DROP VIEW IF EXISTS public.v_chemo_radiation_all CASCADE;
 DROP VIEW IF EXISTS public.v_latest_visit CASCADE;
 DROP VIEW IF EXISTS public.v_visit_all CASCADE;
 DROP VIEW IF EXISTS public.v_medication_all CASCADE;
@@ -412,3 +413,108 @@ SELECT DISTINCT ON (v.patient_id)
     v.mode_of_consultation
 FROM public.v_visit_all v
 ORDER BY v.patient_id, v.visit_date DESC NULLS LAST, v.visit_id DESC;
+
+-- 7. Chemotherapy & Radiation History across DWC & RAC, Baseline & Visit
+CREATE OR REPLACE VIEW public.v_chemo_radiation_all AS
+SELECT
+    c.patient_id,
+    COALESCE(cm.clinic_name, 'DWC') AS clinic_name,
+    'baseline'::text AS stage,
+    crm.name AS chemo_radiation_type,
+    drm.name AS drug_regimen_name,
+    cbm.name AS brand_name,
+    c.cycle_no,
+    c.day,
+    c.start_date,
+    c.end_date,
+    c.strength::numeric AS strength,
+    c.duration::numeric AS duration,
+    rm.name AS route_name,
+    resp.name AS response_name,
+    c.remark
+FROM dwc.dwc_baseline_chemo_radiation c
+LEFT JOIN public.clinic_master cm ON c.clinic_id = cm.id AND cm.is_active = TRUE
+LEFT JOIN public.chemotherapy_radiation_master crm ON c.chemo_radiation_type_id = crm.id AND crm.is_active = TRUE
+LEFT JOIN public.drug_regimen_master drm ON c.drug_regimen_id = drm.id AND drm.is_active = TRUE
+LEFT JOIN public.chemo_radiation_brand_master cbm ON c.brand_id = cbm.id AND cbm.is_active = TRUE
+LEFT JOIN public.route_master rm ON c.route_id = rm.id AND rm.is_active = TRUE
+LEFT JOIN public.chemo_radiation_response_master resp ON c.response_id = resp.id AND resp.is_active = TRUE
+WHERE c.is_active = TRUE
+
+UNION ALL
+
+SELECT
+    c.patient_id,
+    COALESCE(cm.clinic_name, 'DWC') AS clinic_name,
+    'visit'::text AS stage,
+    crm.name AS chemo_radiation_type,
+    drm.name AS drug_regimen_name,
+    c.brand::text AS brand_name,
+    c.cycle_no,
+    c.day,
+    c.start_date,
+    c.end_date,
+    c.strength_value::numeric AS strength,
+    c.duration_value::numeric AS duration,
+    rm.name AS route_name,
+    resp.name AS response_name,
+    c.remark
+FROM dwc.dwc_visit_chemo_radiation c
+LEFT JOIN public.clinic_master cm ON c.clinic_id = cm.id AND cm.is_active = TRUE
+LEFT JOIN public.chemotherapy_radiation_master crm ON c.type_id = crm.id AND crm.is_active = TRUE
+LEFT JOIN public.drug_regimen_master drm ON c.drug_regimen_id = drm.id AND drm.is_active = TRUE
+LEFT JOIN public.route_master rm ON c.route_id = rm.id AND rm.is_active = TRUE
+LEFT JOIN public.chemo_radiation_response_master resp ON c.response_id = resp.id AND resp.is_active = TRUE
+WHERE c.is_active = TRUE
+
+UNION ALL
+
+SELECT
+    c.patient_id,
+    COALESCE(cm.clinic_name, 'RAC') AS clinic_name,
+    'baseline'::text AS stage,
+    crm.name AS chemo_radiation_type,
+    drm.name AS drug_regimen_name,
+    c.brand::text AS brand_name,
+    c.cycle_no,
+    c.day,
+    c.start_date,
+    c.end_date,
+    c.strength::numeric AS strength,
+    c.duration::numeric AS duration,
+    rm.name AS route_name,
+    resp.name AS response_name,
+    c.remark
+FROM rac.rac_baseline_chemotherapy_radiation c
+LEFT JOIN public.clinic_master cm ON c.clinic_id = cm.id AND cm.is_active = TRUE
+LEFT JOIN public.chemotherapy_radiation_master crm ON c.chemotherapy_radiation_id = crm.id AND crm.is_active = TRUE
+LEFT JOIN public.drug_regimen_master drm ON c.drug_regimen_id = drm.id AND drm.is_active = TRUE
+LEFT JOIN public.route_master rm ON c.route_id = rm.id AND rm.is_active = TRUE
+LEFT JOIN public.chemo_radiation_response_master resp ON c.response_id = resp.id AND resp.is_active = TRUE
+WHERE c.is_active = TRUE
+
+UNION ALL
+
+SELECT
+    c.patient_id,
+    COALESCE(cm.clinic_name, 'RAC') AS clinic_name,
+    'visit'::text AS stage,
+    crm.name AS chemo_radiation_type,
+    drm.name AS drug_regimen_name,
+    c.brand::text AS brand_name,
+    c.cycle_no,
+    c.day,
+    c.start_date,
+    c.end_date,
+    c.strength::numeric AS strength,
+    c.duration::numeric AS duration,
+    rm.name AS route_name,
+    resp.name AS response_name,
+    c.remark
+FROM rac.rac_visit_chemotherapy_radiation c
+LEFT JOIN public.clinic_master cm ON c.clinic_id = cm.id AND cm.is_active = TRUE
+LEFT JOIN public.chemotherapy_radiation_master crm ON c.chemotherapy_radiation_id = crm.id AND crm.is_active = TRUE
+LEFT JOIN public.drug_regimen_master drm ON c.drug_regimen_id = drm.id AND drm.is_active = TRUE
+LEFT JOIN public.route_master rm ON c.route_id = rm.id AND rm.is_active = TRUE
+LEFT JOIN public.chemo_radiation_response_master resp ON c.response_id = resp.id AND resp.is_active = TRUE
+WHERE c.is_active = TRUE;

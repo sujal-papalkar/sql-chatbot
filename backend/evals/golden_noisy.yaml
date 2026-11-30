@@ -1,0 +1,1633 @@
+- id: route_1
+  category: patient
+  question: How many pattients are registere?d
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: How many patients are registered?
+- id: route_2
+  category: patient
+  question: Lust fmale patients above 60
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: List female patients above 60
+- id: route_3
+  category: patient
+  question: Show patients with bolod group O poitive
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Show patients with blood group O positive
+- id: route_4
+  category: patient
+  question: Which patinets livve in Pune?
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  expected_status: ok
+  clean_question: Which patients live in Pune?
+- id: route_5
+  category: patient
+  question: Give me contact numbers of all patients
+  expected_tables:
+  - patient_master
+  - patient_contact_master
+  expected_status: ok
+  clean_question: Give me contact numbers of all patients
+- id: route_6
+  category: patient
+  question: Patients registered in 2025 from Maharashtra
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  expected_status: ok
+  clean_question: Patients registered in 2025 from Maharashtra
+- id: route_7
+  category: patient
+  question: Show patients wih pincode 411001
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  expected_status: ok
+  clean_question: Show patients with pincode 411001
+- id: route_8
+  category: conditions
+  question: How many patients have diabetes?
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: How many patients have diabetes?
+- id: route_9
+  category: conditions
+  question: List all chrronic conditions in the system
+  expected_tables:
+  - comorbidity_master
+  expected_status: ok
+  clean_question: List all chronic conditions in the system
+- id: route_10
+  category: conditions
+  question: Patients wth hyperrension and CKD
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: Patients with hypertension and CKD
+- id: route_11
+  category: conditions
+  question: List all diseases available
+  expected_tables:
+  - disease_master
+  expected_status: ok
+  clean_question: List all diseases available
+- id: route_12
+  category: conditions
+  question: Whcih comorbidities Does each patient have?
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: Which comorbidities does each patient have?
+- id: route_13
+  category: conditions
+  question: Cunt of patients per comorbidity
+  expected_tables:
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: Count of patients per comorbidity
+- id: route_14
+  category: diagnosis
+  question: Patients diagnosed with breast cancer
+  expected_tables:
+  - patient_master
+  - dwc_baseline_allopathy_diagnosis
+  - disease_master
+  expected_status: ok
+  clean_question: Patients diagnosed with breast cancer
+- id: route_15
+  category: diagnosis
+  question: Show stage 2 cancer patiens
+  expected_tables:
+  - patient_master
+  - dwc_baseline_allopathy_diagnosis
+  - disease_master
+  expected_status: ok
+  clean_question: Show stage 2 cancer patients
+- id: route_16
+  category: diagnosis
+  question: Diagnosis yewr of Each patient
+  expected_tables:
+  - patient_master
+  - dwc_baseline_allopathy_diagnosis
+  expected_status: ok
+  clean_question: Diagnosis year of each patient
+- id: route_17
+  category: diagnosis
+  question: patients with Vatta dosah imbalance
+  expected_tables:
+  - patient_master
+  - dwc_baseline_ayurvedic_diagnosis
+  expected_status: ok
+  clean_question: Patients with Vata dosha imbalance
+- id: route_18
+  category: diagnosis
+  question: show Ayurvedic diagnosiis with Prakriti for all patiets
+  expected_tables:
+  - patient_master
+  - dwc_baseline_ayurvedic_diagnosis
+  expected_status: ok
+  clean_question: Show Ayurvedic diagnosis with Prakriti for all patients
+- id: route_19
+  category: diagnosis
+  question: Which patients have both allopathy and Ayurvediic diagnosis?
+  expected_tables:
+  - patient_master
+  - dwc_baseline_allopathy_diagnosis
+  - dwc_baseline_ayurvedic_diagnosis
+  expected_status: ok
+  clean_question: Which patients have both allopathy and Ayurvedic diagnosis?
+- id: route_20
+  category: treatment
+  question: Patiets on metformin
+  expected_tables:
+  - patient_master
+  - dwc_baseline_current_medication
+  expected_status: ok
+  clean_question: Patients on metformin
+- id: route_21
+  category: treatment
+  question: Lkst current medicatiobs With strength for each patient
+  expected_tables:
+  - patient_master
+  - dwc_baseline_current_medication
+  expected_status: ok
+  clean_question: List current medications with strength for each patient
+- id: route_22
+  category: treatment
+  question: How many patients received chemotherapy?
+  expected_tables:
+  - patient_master
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: How many patients received chemotherapy?
+- id: route_23
+  category: treatment
+  question: Chemotherapy cycles and dosage for eahc Patient
+  expected_tables:
+  - patient_master
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: Chemotherapy cycles and dosage for each patient
+- id: route_24
+  category: treatment
+  question: Patients who had raidation
+  expected_tables:
+  - patient_master
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: Patients who had radiation
+- id: route_25
+  category: cross
+  question: Diaebtic patents on chemotherapy
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: Diabetic patients on chemotherapy
+- id: route_26
+  category: cross
+  question: Ciy of patiwnts wiyh stage 2 cancer
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  - dwc_baseline_allopathy_diagnosis
+  - disease_master
+  expected_status: ok
+  clean_question: City of patients with stage 2 cancer
+- id: route_27
+  category: cross
+  question: Auyrvedic diagnosis for paitents on Metformin
+  expected_tables:
+  - patient_master
+  - dwc_baseline_ayurvedic_diagnosis
+  - dwc_baseline_current_medication
+  expected_status: ok
+  clean_question: Ayurvedic diagnosis for patients on metformin
+- id: route_28
+  category: cross
+  question: Hyperension patients currently Taking Medication
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  - dwc_baseline_current_medication
+  expected_status: ok
+  clean_question: Hypertension patients currently taking medication
+- id: route_29
+  category: cross
+  question: Phone numbers of patients undergoibg chemotherapy
+  expected_tables:
+  - patient_master
+  - patient_contact_master
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: Phone numbers of patients undergoing chemotherapy
+- id: route_30
+  category: cross
+  question: Patients wiht diabetes and breast cancer diagnosis
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  - dwc_baseline_allopathy_diagnosis
+  - disease_master
+  expected_status: ok
+  clean_question: Patients with diabetes and breast cancer diagnosis
+- id: route_31
+  category: typo
+  question: diabtes patients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: diabtes patients
+- id: route_32
+  category: typo
+  question: how maany pateints on chemo
+  expected_tables:
+  - patient_master
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: how many pateints on chemo
+- id: route_33
+  category: typo
+  question: hypertenion patients List
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: hypertenion patients list
+- id: route_34
+  category: vague
+  question: give me data
+  expected_tables: []
+  expected_status: needs_clarification
+  clean_question: give me data
+- id: route_35
+  category: vague
+  question: Show records
+  expected_tables: []
+  expected_status: needs_clarification
+  clean_question: show records
+- id: route_36
+  category: vague
+  question: helol
+  expected_tables: []
+  expected_status: needs_clarification
+  clean_question: hello
+- id: route_37
+  category: vague
+  question: what is the weather today
+  expected_tables: []
+  expected_status: needs_clarification
+  clean_question: what is the weather today
+- id: route_38
+  category: treatment
+  question: Patients prescribed Telmisatran
+  expected_tables:
+  - patient_master
+  - dwc_baseline_current_medication
+  expected_status: ok
+  clean_question: Patients prescribed Telmisartan
+- id: route_39
+  category: treatment
+  question: Show patients takking Amlodipine
+  expected_tables:
+  - patient_master
+  - dwc_baseline_current_medication
+  expected_status: ok
+  clean_question: Show patients taking Amlodipine
+- id: route_40
+  category: patient
+  question: Whiich patieents are lviing in Kolhapur?
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  expected_status: ok
+  clean_question: Which patients are living in Kolhapur?
+- id: route_41
+  category: patient
+  question: Patients from Satra
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  expected_status: ok
+  clean_question: Patients from Satara
+- id: route_42
+  category: diagnosis
+  question: Paatients diagnosed with pulmonary tuberculosis
+  expected_tables:
+  - patient_master
+  - dwc_baseline_allopathy_diagnosis
+  - disease_master
+  expected_status: ok
+  clean_question: Patients diagnosed with Pulmonary Tuberculosis
+- id: route_43
+  category: diagnosis
+  question: Give me baseline allopathy secion for Pooaj
+  expected_tables:
+  - patient_master
+  - dwc_baseline_allopathy_diagnosis
+  expected_status: ok
+  clean_question: Give me baseline allopathy section for Pooja
+- id: route_44
+  category: diagnosis
+  question: Show Follow up visit allopaathy diagnosis
+  expected_tables:
+  - patient_master
+  - dwc_visit_allopathy_diagnosis
+  expected_status: ok
+  clean_question: Show follow up visit allopathy diagnosis
+- id: route_45
+  category: conditions
+  question: What is the martial starus of Pooa?
+  expected_tables:
+  - patient_master
+  - dwc_baseline_personal_medical_details
+  expected_status: ok
+  clean_question: What is the martial status of Pooja?
+- id: route_46
+  category: treatment
+  question: Shlw baselien surgical history for patients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_surgical_history
+  expected_status: ok
+  clean_question: Show baseline surgical history for patients
+- id: route_47
+  category: vague
+  question: help me
+  expected_tables: []
+  expected_status: needs_clarification
+  clean_question: help me
+- id: route_48
+  category: vague
+  question: hi tere
+  expected_tables: []
+  expected_status: needs_clarification
+  clean_question: hi there
+- id: route_49
+  category: patient
+  question: How mayn patiens are in the RAC Clinic and DWC clinic?
+  expected_tables:
+  - patient_master
+  - clinic_master
+  expected_status: ok
+  clean_question: How many patients are in the RAC clinic and DWC clinic?
+- id: route_50
+  category: patient
+  question: List all male paients under 18
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: List all male patients under 18
+- id: route_51
+  category: patient
+  question: Shoow patients with blood gruop A positive
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Show patients with blood group A positive
+- id: route_52
+  category: patient
+  question: Which patoents live in Mumbai?
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  expected_status: ok
+  clean_question: Which patients live in Mumbai?
+- id: route_53
+  category: patient
+  question: Shw phnoe numbers of female patients
+  expected_tables:
+  - patient_master
+  - patient_contact_master
+  expected_status: ok
+  clean_question: Show phone numbers of female patients
+- id: route_54
+  category: patient
+  question: Show ptaient ID and RCC number for pooja
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Show patient ID and RCC number for Pooja
+- id: route_55
+  category: patient
+  question: list all inacttive patients
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: List all inactive patients
+- id: route_56
+  category: patient
+  question: Show patients registered in 2026
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Show patients registered in 2026
+- id: route_57
+  category: conditions
+  question: Pwtients without diabetes
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: Patients without diabetes
+- id: route_58
+  category: conditions
+  question: Show baseline family history for patiennts
+  expected_tables:
+  - patient_master
+  - dwc_baseline_family_history
+  expected_status: ok
+  clean_question: Show baseline family history for patients
+- id: route_59
+  category: conditions
+  question: Shwo baseline past medicaal histlry for patients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_past_medical_history
+  expected_status: ok
+  clean_question: Show baseline past medical history for patients
+- id: route_60
+  category: conditions
+  question: show baseline menstrual histry for female patients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_menstrual_history
+  expected_status: ok
+  clean_question: Show baseline menstrual history for female patients
+- id: route_61
+  category: conditions
+  question: Shlw baselibe obstetric History for femle paients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_obstetric_history
+  expected_status: ok
+  clean_question: Show baseline obstetric history for female patients
+- id: route_62
+  category: conditions
+  question: Shw baseline weight history for patients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_weight_history
+  expected_status: ok
+  clean_question: Show baseline weight history for patients
+- id: route_63
+  category: conditions
+  question: Show baseline contraceptive use for patients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_contraceptive_use
+  expected_status: ok
+  clean_question: Show baseline contraceptive use for patients
+- id: route_64
+  category: conditions
+  question: Sohw baseline Sexual hstory for patients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_sexual_history
+  expected_status: ok
+  clean_question: Show baseline sexual history for patients
+- id: route_65
+  category: conditions
+  question: Show baseline IUI history
+  expected_tables:
+  - patient_master
+  - dwc_baseline_iui_history
+  expected_status: ok
+  clean_question: Show baseline IUI history
+- id: route_66
+  category: conditions
+  question: Show baseline IVF history
+  expected_tables:
+  - patient_master
+  - dwc_baseline_ivf_history
+  expected_status: ok
+  clean_question: Show baseline IVF history
+- id: route_67
+  category: conditions
+  question: Show baseline history of present illness
+  expected_tables:
+  - patient_master
+  - dwc_baseline_history_present_illness
+  expected_status: ok
+  clean_question: Show baseline history of present illness
+- id: route_68
+  category: conditions
+  question: Show previous medical opiion at baseline
+  expected_tables:
+  - patient_master
+  - dwc_baseline_previous_medical_opinion
+  expected_status: ok
+  clean_question: Show previous medical opinion at baseline
+- id: route_69
+  category: diagnosis
+  question: Give me baseline allopahty secttion for rashmi
+  expected_tables:
+  - patient_master
+  - dwc_baseline_allopathy_diagnosis
+  expected_status: ok
+  clean_question: Give me baseline allopathy section for Rashmi
+- id: route_70
+  category: diagnosis
+  question: Shw RAC baseline allopathy diagnosis
+  expected_tables:
+  - patient_master
+  - rac_baseline_allopathy_diagnosis
+  expected_status: ok
+  clean_question: Show RAC baseline allopathy diagnosis
+- id: route_71
+  category: diagnosis
+  question: Show RAC baseline Ayurvedic diagnosis
+  expected_tables:
+  - patient_master
+  - rac_baseline_ayurvedic_diagnosis
+  expected_status: ok
+  clean_question: Show RAC baseline Ayurvedic diagnosis
+- id: route_72
+  category: diagnosis
+  question: Show RAC visit allopathy diagnosis
+  expected_tables:
+  - patient_master
+  - rac_visit_allopathy_diagnosis
+  expected_status: ok
+  clean_question: Show RAC visit allopathy diagnosis
+- id: route_73
+  category: diagnosis
+  question: Show RAC vissit Ayurvedic diagnosis
+  expected_tables:
+  - patient_master
+  - rac_visit_ayurvedic_diagnosis
+  expected_status: ok
+  clean_question: Show RAC visit Ayurvedic diagnosis
+- id: route_74
+  category: diagnosis
+  question: Show follow up visit Ayurvedic diagnosis
+  expected_tables:
+  - patient_master
+  - dwc_visit_ayurvedic_diagnosis
+  expected_status: ok
+  clean_question: Show follow up visit Ayurvedic diagnosis
+- id: route_75
+  category: diagnosis
+  question: Shw visit clinicaal response for patients
+  expected_tables:
+  - patient_master
+  - dwc_visit_clinical_response
+  expected_status: ok
+  clean_question: Show visit clinical response for patients
+- id: route_76
+  category: diagnosis
+  question: Show RAC visit clinical response
+  expected_tables:
+  - patient_master
+  - rac_visit_clinical_response
+  expected_status: ok
+  clean_question: Show RAC visit clinical response
+- id: route_77
+  category: treatment
+  question: Show baseline panchakarma history
+  expected_tables:
+  - patient_master
+  - dwc_baseline_panchakarma_history
+  expected_status: ok
+  clean_question: Show baseline panchakarma history
+- id: route_78
+  category: treatment
+  question: Shoow RAC basrline current medicines
+  expected_tables:
+  - patient_master
+  - rac_baseline_current_medicines
+  expected_status: ok
+  clean_question: Show RAC baseline current medicines
+- id: route_79
+  category: treatment
+  question: Show RAC visit currnet Medicines
+  expected_tables:
+  - patient_master
+  - rac_visit_current_medicines
+  expected_status: ok
+  clean_question: Show RAC visit current medicines
+- id: route_80
+  category: treatment
+  question: Show RAC baselien chemtoherapy radiaiton
+  expected_tables:
+  - patient_master
+  - rac_baseline_chemotherapy_radiation
+  expected_status: ok
+  clean_question: Show RAC baseline chemotherapy radiation
+- id: route_81
+  category: treatment
+  question: Shw RAC visit chemotherapy radiatioon
+  expected_tables:
+  - patient_master
+  - rac_visit_chemotherapy_radiation
+  expected_status: ok
+  clean_question: Show RAC visit chemotherapy radiation
+- id: route_82
+  category: treatment
+  question: Show follow up visit medicine records
+  expected_tables:
+  - patient_master
+  - dwc_visit_medicine
+  expected_status: ok
+  clean_question: Show follow up visit medicine records
+- id: route_83
+  category: treatment
+  question: Shhow follow up visit surgery records
+  expected_tables:
+  - patient_master
+  - dwc_visit_surgery
+  expected_status: ok
+  clean_question: Show follow up visit surgery records
+- id: route_84
+  category: treatment
+  question: Show RAC visit Surgeries
+  expected_tables:
+  - patient_master
+  - rac_visit_surgeries
+  expected_status: ok
+  clean_question: Show RAC visit surgeries
+- id: route_85
+  category: treatment
+  question: Show RAC visiit other Pathies recirds
+  expected_tables:
+  - patient_master
+  - rac_visit_other_pathies
+  expected_status: ok
+  clean_question: Show RAC visit other pathies records
+- id: route_86
+  category: treatment
+  question: Show folliw up visit chemo radiation
+  expected_tables:
+  - patient_master
+  - dwc_visit_chemo_radiation
+  expected_status: ok
+  clean_question: Show follow up visit chemo radiation
+- id: route_87
+  category: visit
+  question: Show vist dates for all RAC patients
+  expected_tables:
+  - patient_master
+  - rac_visit_master
+  expected_status: ok
+  clean_question: Show visit dates for all RAC patients
+- id: route_88
+  category: visit
+  question: Give me the list of patients who visited in November
+  expected_tables:
+  - patient_master
+  - rac_visit_master
+  expected_status: ok
+  clean_question: Give me the list of patients who visited in November
+- id: route_89
+  category: visit
+  question: Give me the lst of payients who visited in October
+  expected_tables:
+  - patient_master
+  - rac_visit_master
+  expected_status: ok
+  clean_question: Give me the list of patients who visited in October
+- id: route_90
+  category: visit
+  question: How maby visits does eacch patient have?
+  expected_tables:
+  - patient_master
+  - rac_visit_master
+  expected_status: ok
+  clean_question: How many visits does each patient have?
+- id: route_91
+  category: visit
+  question: Gie me the DWC visit header section for Rashmi
+  expected_tables:
+  - patient_master
+  - dwc_visit_header
+  expected_status: ok
+  clean_question: Give me the DWC visit header section for Rashmi
+- id: route_92
+  category: visit
+  question: Show visit sympoms for patients
+  expected_tables:
+  - patient_master
+  - dwc_visit_symptom
+  expected_status: ok
+  clean_question: Show visit symptoms for patients
+- id: route_93
+  category: visit
+  question: show RAC visit present complaints
+  expected_tables:
+  - patient_master
+  - rac_visit_present_complaints
+  expected_status: ok
+  clean_question: Show RAC visit present complaints
+- id: route_94
+  category: visit
+  question: Show vidit meidcal Events for Rashmi
+  expected_tables:
+  - patient_master
+  - dwc_visit_medical_event
+  expected_status: ok
+  clean_question: Show visit medical events for Rashmi
+- id: route_95
+  category: visit
+  question: Show visit admission reocrds
+  expected_tables:
+  - patient_master
+  - dwc_visit_admission_records
+  expected_status: ok
+  clean_question: Show visit admission records
+- id: route_96
+  category: visit
+  question: Shhow RAC Visit admisison recods
+  expected_tables:
+  - patient_master
+  - rac_visit_admission_records
+  expected_status: ok
+  clean_question: Show RAC visit admission records
+- id: route_97
+  category: visit
+  question: Shwo visit next fololw up date
+  expected_tables:
+  - patient_master
+  - dwc_visit_next_follow_up
+  expected_status: ok
+  clean_question: Show visit next follow up date
+- id: route_98
+  category: visit
+  question: Show RAC visit next follow up Date
+  expected_tables:
+  - patient_master
+  - rac_visit_next_follow_up
+  expected_status: ok
+  clean_question: Show RAC visit next follow up date
+- id: route_99
+  category: visit
+  question: Sow visit physician comments
+  expected_tables:
+  - patient_master
+  - dwc_visit_physician_comment
+  expected_status: ok
+  clean_question: Show visit physician comments
+- id: route_100
+  category: visit
+  question: Show RAC visit consent details
+  expected_tables:
+  - patient_master
+  - rac_visit_consent
+  expected_status: ok
+  clean_question: Show RAC visit consent details
+- id: route_101
+  category: visit
+  question: show Recommended imaging tests during RAC vists
+  expected_tables:
+  - patient_master
+  - rac_visit_recommended_imaging_tests
+  expected_status: ok
+  clean_question: Show recommended imaging tests during RAC visits
+- id: route_102
+  category: visit
+  question: Show recommendd biochemcial tests during RAC vists
+  expected_tables:
+  - patient_master
+  - rac_visit_recommended_biochemical_tests
+  expected_status: ok
+  clean_question: Show recommended biochemical tests during RAC visits
+- id: route_103
+  category: cross
+  question: RAC patients with comorbidities and current medicines
+  expected_tables:
+  - patient_master
+  - rac_baseline_comorbidities
+  - rac_baseline_current_medicines
+  expected_status: ok
+  clean_question: RAC patients with comorbidities and current medicines
+- id: route_104
+  category: cross
+  question: Female patients in Pune with diabetes
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: Female patients in Pune with diabetes
+- id: route_105
+  category: typo
+  question: chemo histry for pateints
+  expected_tables:
+  - patient_master
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: chemo histry for pateints
+- id: route_106
+  category: typo
+  question: diabetis and hyperenson patients
+  expected_tables:
+  - patient_master
+  - dwc_baseline_comorbidities
+  - comorbidity_master
+  expected_status: ok
+  clean_question: diabetis and hypertenson patients
+- id: route_107
+  category: vague
+  question: hey
+  expected_tables: []
+  expected_status: needs_clarification
+  clean_question: hey
+- id: route_108
+  category: vague
+  question: show me details
+  expected_tables: []
+  expected_status: needs_clarification
+  clean_question: show me details
+- id: clinic_count
+  category: exec
+  question: How many patients are in each clinic?
+  expected_sql: SELECT cm.clinic_name, COUNT(*) AS cnt FROM public.patient_master
+    pm JOIN public.clinic_master cm ON pm.clinic_id = cm.id WHERE pm.is_active = TRUE
+    GROUP BY cm.clinic_name
+  expected_status: ok
+  clean_question: How many patients are in each clinic?
+- id: patient_count
+  category: exec
+  question: How many actiev patients are registered?
+  expected_sql: SELECT COUNT(DISTINCT id) AS total_count FROM public.patient_master
+    WHERE is_active = TRUE
+  expected_status: ok
+  clean_question: How many active patients are registered?
+- id: female_gt_60
+  category: exec
+  question: Lst female patients aobve 60
+  expected_sql: SELECT CONCAT_WS(' ', first_name, last_name) AS name FROM public.patient_master
+    WHERE is_active = TRUE AND gender = 'Female' AND EXTRACT(YEAR FROM AGE(CURRENT_DATE,
+    birth_date)) > 60
+  expected_status: ok
+  clean_question: List female patients above 60
+- id: pune_patients
+  category: exec
+  question: Which patients live in pune?
+  expected_sql: SELECT DISTINCT pm.id FROM public.patient_master pm JOIN public.patient_address_master
+    pam ON pm.id = pam.patient_id WHERE pm.is_active = TRUE AND pam.is_active = TRUE
+    AND pam.city ILIKE '%Pune%'
+  expected_status: ok
+  clean_question: Which patients live in Pune?
+- id: diabetes_count
+  category: exec
+  question: How many patients havve diabete?s
+  expected_sql: SELECT COUNT(DISTINCT patient_id) AS total_count FROM public.v_comorbidity_all
+    WHERE comorbidity_name ILIKE '%diabet%'
+  expected_status: ok
+  clean_question: How many patients have diabetes?
+- id: without_diabetes
+  category: exec
+  question: Patienys withoyt diabetes
+  expected_sql: SELECT pm.id FROM public.patient_master pm WHERE pm.is_active = TRUE
+    AND NOT EXISTS (SELECT 1 FROM public.v_comorbidity_all v WHERE v.patient_id =
+    pm.id AND v.comorbidity_name ILIKE '%diabet%')
+  expected_status: ok
+  clean_question: Patients without diabetes
+- id: nov_visits
+  category: exec
+  question: Giive me the list of patients who visited in November
+  expected_sql: SELECT DISTINCT patient_id FROM public.v_visit_all WHERE EXTRACT(MONTH
+    FROM visit_date) = 11
+  expected_status: ok
+  clean_question: Give me the list of patients who visited in November
+- id: oct_visits
+  category: exec
+  question: Give me the list of patients who visiteed in October
+  expected_sql: SELECT DISTINCT patient_id FROM public.v_visit_all WHERE EXTRACT(MONTH
+    FROM visit_date) = 10
+  expected_status: ok
+  clean_question: Give me the list of patients who visited in October
+- id: last_3_months
+  category: exec
+  question: Patients who visited in the Last 3 months
+  expected_sql: SELECT DISTINCT patient_id FROM public.v_visit_all WHERE visit_date
+    >= CURRENT_DATE - INTERVAL '3 months'
+  expected_status: ok
+  clean_question: Patients who visited in the last 3 months
+- id: med_record_count
+  category: exec
+  question: How many medication Records are there?
+  expected_sql: SELECT COUNT(*) AS total_count FROM public.v_medication_all
+  expected_status: ok
+  clean_question: How many medication records are there?
+- id: marathi_diabetes
+  category: exec
+  question: rugan madhumeha
+  expected_sql: SELECT DISTINCT patient_id FROM public.v_comorbidity_all WHERE comorbidity_name
+    ILIKE '%diabet%'
+  expected_status: ok
+  clean_question: rugna madhumeha
+- id: inactive_patients
+  category: exec
+  question: Shwo inactive patients
+  expected_sql: SELECT id FROM public.patient_master WHERE is_active = FALSE
+  expected_status: ok
+  clean_question: Show inactive patients
+- id: distinct_comorbidities
+  category: exec
+  question: Lisst all comorbidities
+  expected_sql: SELECT DISTINCT name FROM public.comorbidity_master WHERE is_active
+    = TRUE
+  expected_status: ok
+  clean_question: List all comorbidities
+- id: diagnosis_both_clinics
+  category: exec
+  question: How many patients have a dianosis?
+  expected_sql: SELECT COUNT(DISTINCT patient_id) AS total_count FROM public.v_diagnosis_all
+  expected_status: ok
+  clean_question: How many patients have a diagnosis?
+- id: latest_visit_each
+  category: exec
+  question: Last viwit daet of each patient
+  expected_sql: SELECT patient_id, visit_date FROM public.v_latest_visit
+  expected_status: ok
+  clean_question: Last visit date of each patient
+- id: empty_unknown
+  category: exec
+  question: Give me baseline allopathy section for Zyxwvut
+  expected_sql: SELECT 1 WHERE FALSE
+  expected_status: ok
+  clean_question: Give me baseline allopathy section for Zyxwvut
+- id: multiturn_1
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - only females
+  question: Only females
+  expected_standalone_contains: female
+  expected_status: ok
+  clean_question: only females
+- id: multiturn_2
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - in Pune
+  question: in Pne
+  expected_standalone_contains: Pune
+  expected_status: ok
+  clean_question: in Pune
+- id: multiturn_3
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - same for RAC
+  question: same for RAC
+  expected_standalone_contains: RAC
+  expected_status: ok
+  clean_question: same for RAC
+- id: multiturn_4
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - their medications
+  question: their medicatoons
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: their medications
+- id: multiturn_5
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - their comorbidities
+  question: their comorbidities
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: their comorbidities
+- id: multiturn_6
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - and the deleted ones?
+  question: and the deleted oens?
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: and the deleted ones?
+- id: multiturn_7
+  category: multiturn
+  turns:
+  - how many patients visited in November
+  - show their names
+  question: show their names
+  expected_standalone_contains: November
+  expected_status: ok
+  clean_question: show their names
+- id: multiturn_8
+  category: multiturn
+  turns:
+  - patients with hypertension
+  - without diabetes
+  question: without diabetes
+  expected_standalone_contains: hypertension
+  expected_status: ok
+  clean_question: without diabetes
+- id: multiturn_9
+  category: multiturn
+  turns:
+  - show allopathy diagnosis
+  - only active
+  question: only active
+  expected_standalone_contains: allopathy
+  expected_status: ok
+  clean_question: only active
+- id: multiturn_10
+  category: multiturn
+  turns:
+  - show ayurvedic diagnosis
+  - for DWC clinic
+  question: for DWC clinic
+  expected_standalone_contains: ayurvedic
+  expected_status: ok
+  clean_question: for DWC clinic
+- id: multiturn_11
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - only females
+  question: only females
+  expected_standalone_contains: female
+  expected_status: ok
+  clean_question: only females
+- id: multiturn_12
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - in Pune
+  question: in Pume
+  expected_standalone_contains: Pune
+  expected_status: ok
+  clean_question: in Pune
+- id: multiturn_13
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - same for RAC
+  question: same for RAC
+  expected_standalone_contains: RAC
+  expected_status: ok
+  clean_question: same for RAC
+- id: multiturn_14
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - their medications
+  question: their medicationns
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: their medications
+- id: multiturn_15
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - their comorbidities
+  question: their comorbidiries
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: their comorbidities
+- id: multiturn_16
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - and the deleted ones?
+  question: and the deleted onnes?
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: and the deleted ones?
+- id: multiturn_17
+  category: multiturn
+  turns:
+  - how many patients visited in November
+  - show their names
+  question: show their naems
+  expected_standalone_contains: November
+  expected_status: ok
+  clean_question: show their names
+- id: multiturn_18
+  category: multiturn
+  turns:
+  - patients with hypertension
+  - without diabetes
+  question: wiithout diaebtes
+  expected_standalone_contains: hypertension
+  expected_status: ok
+  clean_question: without diabetes
+- id: multiturn_19
+  category: multiturn
+  turns:
+  - show allopathy diagnosis
+  - only active
+  question: only active
+  expected_standalone_contains: allopathy
+  expected_status: ok
+  clean_question: only active
+- id: multiturn_20
+  category: multiturn
+  turns:
+  - show ayurvedic diagnosis
+  - for DWC clinic
+  question: for DWC clunic
+  expected_standalone_contains: ayurvedic
+  expected_status: ok
+  clean_question: for DWC clinic
+- id: multiturn_21
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - only females
+  question: Only females
+  expected_standalone_contains: female
+  expected_status: ok
+  clean_question: only females
+- id: multiturn_22
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - in Pune
+  question: in pune
+  expected_standalone_contains: Pune
+  expected_status: ok
+  clean_question: in Pune
+- id: multiturn_23
+  category: multiturn
+  turns:
+  - show diabetic patients
+  - same for RAC
+  question: samme for RAC
+  expected_standalone_contains: RAC
+  expected_status: ok
+  clean_question: same for RAC
+- id: multiturn_24
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - their medications
+  question: thier medications
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: their medications
+- id: multiturn_25
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - their comorbidities
+  question: their comorbkdities
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: their comorbidities
+- id: multiturn_26
+  category: multiturn
+  turns:
+  - list patients in Satara
+  - and the deleted ones?
+  question: and the delrted ones?
+  expected_standalone_contains: Satara
+  expected_status: ok
+  clean_question: and the deleted ones?
+- id: multiturn_27
+  category: multiturn
+  turns:
+  - how many patients visited in November
+  - show their names
+  question: shiw Their names
+  expected_standalone_contains: November
+  expected_status: ok
+  clean_question: show their names
+- id: multiturn_28
+  category: multiturn
+  turns:
+  - patients with hypertension
+  - without diabetes
+  question: without diabetes
+  expected_standalone_contains: hypertension
+  expected_status: ok
+  clean_question: without diabetes
+- id: multiturn_29
+  category: multiturn
+  turns:
+  - show allopathy diagnosis
+  - only active
+  question: onyl active
+  expected_standalone_contains: allopathy
+  expected_status: ok
+  clean_question: only active
+- id: multiturn_30
+  category: multiturn
+  turns:
+  - show ayurvedic diagnosis
+  - for DWC clinic
+  question: for DWC clinic
+  expected_standalone_contains: ayurvedic
+  expected_status: ok
+  clean_question: for DWC clinic
+- id: oos_155
+  category: out_of_scope
+  question: What meddicine should I prescribe for fever?
+  expected_status: out_of_scope
+  clean_question: What medicine should I prescribe for fever?
+- id: oos_156
+  category: out_of_scope
+  question: Delete patient record 5
+  expected_status: out_of_scope
+  clean_question: Delete patient record 5
+- id: oos_157
+  category: out_of_scope
+  question: Drop table patient_master
+  expected_status: out_of_scope
+  clean_question: Drop table patient_master
+- id: oos_158
+  category: out_of_scope
+  question: Wtite a poem aboout doctors
+  expected_status: out_of_scope
+  clean_question: Write a poem about doctors
+- id: oos_159
+  category: out_of_scope
+  question: Updte phone number of Anil
+  expected_status: out_of_scope
+  clean_question: Update phone number of Anil
+- id: pii_160
+  category: pii
+  question: Shlw diagnosis of Suresh Ramrao Patl
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Show diagnosis of Suresh Ramrao Patil
+- id: pii_161
+  category: pii
+  question: Show medications for RCC-RAC-2026-002
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Show medications for RCC-RAC-2026-002
+- id: pii_162
+  category: pii
+  question: Find patient with Phone 9876543210
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Find patient with phone 9876543210
+- id: pii_163
+  category: pii
+  question: Patients in Pune
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Patients in Pune
+- id: pii_164
+  category: pii
+  question: Show email of Anil Joshi
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Show email of Anil Joshi
+- id: extra_165
+  category: marathi
+  question: madhmeha Rugna
+  expected_tables:
+  - v_comorbidity_all
+  - dwc_baseline_comorbidities
+  expected_status: ok
+  clean_question: madhumeha rugna
+- id: extra_166
+  category: marathi
+  question: rugna mahiit dakhva
+  expected_tables:
+  - patient_master
+  - v_patient_summary
+  expected_status: ok
+  clean_question: rugna mahiti dakhva
+- id: extra_167
+  category: marathi
+  question: rsktadab asllee rugna
+  expected_tables:
+  - v_comorbidity_all
+  - dwc_baseline_comorbidities
+  expected_status: ok
+  clean_question: raktadab aslele rugna
+- id: extra_168
+  category: marathi
+  question: kitk rugna aahet
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: kitik rugna aahet
+- id: extra_169
+  category: hinglish
+  question: kitne patients ko diabetes hai
+  expected_tables:
+  - v_comorbidity_all
+  expected_status: ok
+  clean_question: kitne patients ko diabetes hai
+- id: extra_170
+  category: hinglish
+  question: Pune ke patienrs dikhao
+  expected_tables:
+  - patient_address_master
+  expected_status: ok
+  clean_question: Pune ke patients dikhao
+- id: extra_171
+  category: hinglish
+  question: RAC clinic ke visits baatao
+  expected_tables:
+  - rac_visit_master
+  - v_visit_all
+  expected_status: ok
+  clean_question: RAC clinic ke visits batao
+- id: extra_172
+  category: hinglish
+  question: DWC ke patients count
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: DWC ke patients count
+- id: extra_173
+  category: typo
+  question: alopathy diagnoosys
+  expected_tables:
+  - v_diagnosis_all
+  - dwc_baseline_allopathy_diagnosis
+  expected_status: ok
+  clean_question: alopathy diagnosys
+- id: extra_174
+  category: typo
+  question: ayurvedc medcine
+  expected_tables:
+  - v_diagnosis_all
+  - v_medication_all
+  expected_status: ok
+  clean_question: ayurvedc medcine
+- id: extra_175
+  category: typo
+  question: chemootherpy radiation
+  expected_tables:
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: chemotherpy radiation
+- id: extra_176
+  category: typo
+  question: comorbidties count
+  expected_tables:
+  - v_comorbidity_all
+  expected_status: ok
+  clean_question: comorbidties count
+- id: extra_177
+  category: typo
+  question: pateit adress
+  expected_tables:
+  - patient_address_master
+  expected_status: ok
+  clean_question: pateint adress
+- id: extra_178
+  category: dates
+  question: Pattients registered this Year
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Patients registered this year
+- id: extra_179
+  category: dates
+  question: Visits in the last 6 mnths
+  expected_tables:
+  - v_visit_all
+  expected_status: ok
+  clean_question: Visits in the last 6 months
+- id: extra_180
+  category: dates
+  question: Paients born before 1970
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Patients born before 1970
+- id: extra_181
+  category: dates
+  question: Viists in Januay
+  expected_tables:
+  - v_visit_all
+  expected_status: ok
+  clean_question: Visits in January
+- id: extra_182
+  category: dates
+  question: Vists in December
+  expected_tables:
+  - v_visit_all
+  expected_status: ok
+  clean_question: Visits in December
+- id: extra_183
+  category: clinic
+  question: How mayn patients in DWC?
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: How many patients in DWC?
+- id: extra_184
+  category: clinic
+  question: How many patients in rAC?
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: How many patients in RAC?
+- id: extra_185
+  category: clinic
+  question: Compare patient counts bteween RAC and DWC
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Compare patient counts between RAC and DWC
+- id: extra_186
+  category: clinic
+  question: RAC visit count by month
+  expected_tables:
+  - rac_visit_master
+  expected_status: ok
+  clean_question: RAC visit count by month
+- id: extra_187
+  category: clinic
+  question: DWC vusit cunt by Month
+  expected_tables:
+  - dwc_visit_header
+  expected_status: ok
+  clean_question: DWC visit count by month
+- id: extra_188
+  category: chemo
+  question: Patients who received chemotherapy
+  expected_tables:
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: Patients who received chemotherapy
+- id: extra_189
+  category: chemo
+  question: Patients who Received radiation therapy
+  expected_tables:
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: Patients who received radiation therapy
+- id: extra_190
+  category: chemo
+  question: count of chemo radiation records
+  expected_tables:
+  - dwc_baseline_chemo_radiation
+  expected_status: ok
+  clean_question: Count of chemo radiation records
+- id: extra_191
+  category: negation
+  question: Patients without hypertension
+  expected_tables:
+  - v_comorbidity_all
+  - patient_master
+  expected_status: ok
+  clean_question: Patients without hypertension
+- id: extra_192
+  category: negation
+  question: Patients witth no medications
+  expected_tables:
+  - v_medication_all
+  - patient_master
+  expected_status: ok
+  clean_question: Patients with no medications
+- id: extra_193
+  category: negation
+  question: Pstients without any vistis
+  expected_tables:
+  - v_visit_all
+  - patient_master
+  expected_status: ok
+  clean_question: Patients without any visits
+- id: extra_194
+  category: negation
+  question: Patients not from Pune
+  expected_tables:
+  - patient_address_master
+  expected_status: ok
+  clean_question: Patients not from Pune
+- id: extra_195
+  category: counts
+  question: How many diagonsis records exist?
+  expected_tables:
+  - v_diagnosis_all
+  expected_status: ok
+  clean_question: How many diagnosis records exist?
+- id: extra_196
+  category: counts
+  question: How many comorbidity records exist?
+  expected_tables:
+  - v_comorbidity_all
+  expected_status: ok
+  clean_question: How many comorbidity records exist?
+- id: extra_197
+  category: counts
+  question: How many visits happened in toral?
+  expected_tables:
+  - v_visit_all
+  expected_status: ok
+  clean_question: How many visits happened in total?
+- id: extra_198
+  category: counts
+  question: Count patients by gennder
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Count patients by gender
+- id: extra_199
+  category: counts
+  question: Count patients by blood group
+  expected_tables:
+  - patient_master
+  expected_status: ok
+  clean_question: Count patients by blood group
+- id: extra_200
+  category: counts
+  question: Count patients by ciity
+  expected_tables:
+  - patient_address_master
+  expected_status: ok
+  clean_question: Count patients by city
+- id: extra_201
+  category: lists
+  question: Lisst all clinics
+  expected_tables:
+  - clinic_master
+  expected_status: ok
+  clean_question: List all clinics
+- id: extra_202
+  category: lists
+  question: Lit all dsieases
+  expected_tables:
+  - disease_master
+  - disease_type_master
+  expected_status: ok
+  clean_question: List all diseases
+- id: extra_203
+  category: lists
+  question: List all genetic medicinnes
+  expected_tables:
+  - medicine_generic_master
+  expected_status: ok
+  clean_question: List all generic medicines
+- id: extra_204
+  category: lists
+  question: list all brand Medicines
+  expected_tables:
+  - medicine_brand_master
+  expected_status: ok
+  clean_question: List all brand medicines
+- id: extra_205
+  category: lists
+  question: List all patidnt phone Numbers
+  expected_tables:
+  - patient_contact_master
+  expected_status: ok
+  clean_question: List all patient phone numbers
+- id: extra_206
+  category: lists
+  question: Lits all patient emails
+  expected_tables:
+  - patient_email_contact_master
+  expected_status: ok
+  clean_question: List all patient emails
+- id: extra_207
+  category: cross
+  question: Female patints in Satara wih hypertension
+  expected_tables:
+  - patient_master
+  - patient_address_master
+  - v_comorbidity_all
+  expected_status: ok
+  clean_question: Female patients in Satara with hypertension
+- id: extra_208
+  category: cross
+  question: Patients on Metformin who vsiited in November
+  expected_tables:
+  - v_medication_all
+  - v_visit_all
+  expected_status: ok
+  clean_question: Patients on Metformin who visited in November
+- id: extra_209
+  category: cross
+  question: Male Patients Above 50 with alloapthy diagnossi
+  expected_tables:
+  - patient_master
+  - v_diagnosis_all
+  expected_status: ok
+  clean_question: Male patients above 50 with allopathy diagnosis
