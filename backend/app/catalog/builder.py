@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from app.catalog.joins import METADATA_FK_COLUMNS
 from app.catalog.snapshot import CatalogSnapshotInfo, compute_catalog_version, diff_snapshots
 from app.catalog.vocab import build_catalog_vocab
 from app.core.config import settings
@@ -137,9 +138,18 @@ def _classify_column_role(
     dt = dtype.lower()
     if c in _AUDIT_COLUMNS:
         return "audit"
-    if is_fk and fk_target_table and clinic_tables and fk_target_table.lower() in clinic_tables:
-        return "clinic_ref"
-    if is_fk and any(tok in c for tok in ("clinic", "branch")):
+    if (
+        c == "transfer_from_clinic_id"
+        or c.startswith("transfer_from_")
+        or "_clinical_" in c
+        or c.startswith("clinical_")
+    ):
+        pass  # Never tag transfer_from_* or clinical_response_* as clinic_ref
+    elif c == "clinic_id" or (
+        is_fk
+        and fk_target_table
+        and (fk_target_table.lower() == "clinic_master" or (clinic_tables and fk_target_table.lower() in clinic_tables))
+    ):
         return "clinic_ref"
     if is_pk:
         return "identifier"
@@ -161,7 +171,7 @@ def _classify_column_role(
         return "measure"
     if any(k in c for k in ("name", "title", "remark", "comment", "note", "description", "side_effect", "label")):
         return "label"
-    if any(k in c for k in ("type", "status", "gender", "sex", "code", "category", "grade", "stage")):
+    if any(k in c for k in ("type", "status", "gender", "sex", "code", "category", "grade", "stage", "system", "blood_group")):
         return "category"
     return "other"
 
@@ -580,7 +590,8 @@ async def build_catalog(
             text_hash = hashlib.sha256(embed_text.encode("utf-8")).hexdigest()[:16]
 
             curated_cols = {c["name"]: c for c in c_info.get("columns", []) if isinstance(c, dict) and "name" in c}
-            display_cols: list[str] = []
+            primary_display: list[str] = []
+            secondary_display: list[str] = []
             for c in info["cols"]:
                 cname = c["name"]
                 cc = curated_cols.get(cname, {})
@@ -593,8 +604,13 @@ async def build_catalog(
                     val_idx = existing_reviewed_cols[(tbl, cname)][1]
                 else:
                     val_idx = (col_role in ("label", "category")) and (not c["is_sensitive"]) and (tbl != patient_root_tbl)
-                if not c["is_sensitive"] and col_role in ("label", "category", "date", "measure") and len(display_cols) < 14:
-                    display_cols.append(cname)
+                if not c["is_sensitive"]:
+                    if col_role in ("label", "category", "date", "measure"):
+                        primary_display.append(cname)
+                    elif col_role == "other" or (
+                        is_fk_col and cname not in METADATA_FK_COLUMNS and cname != "patient_id"
+                    ):
+                        secondary_display.append(cname)
                 c_hash = hashlib.sha256(f"{tbl}.{cname}:{c['type']}:{col_desc}".encode("utf-8")).hexdigest()[:16]
                 col_records.append(
                     {
@@ -624,14 +640,27 @@ async def build_catalog(
                     "description_source": desc_src,
                     "reviewed": reviewed,
                     "business_rules": rules,
-                    "display_columns": display_cols,
+                    "display_columns": (primary_display + secondary_display)[: (40 if kind == "view" else 24)],
                     "is_active_col": info["is_active_col"],
                     "twin_group": twin_grp,
                     "text_hash": text_hash,
                     "embed_text": embed_text,
                     "needs_embed": existing_hashes.get(tbl) != text_hash,
+                    "row_count": None,
                 }
             )
+
+        # Compute exact row_count for every non-security table and view (Fix 1)
+        for t in table_records:
+            if t["kind"] == "security":
+                t["row_count"] = 0
+                continue
+            try:
+                rc = await conn.fetchval(f"SELECT COUNT(*) FROM {t['schema_name']}.{t['table_name']};")
+                t["row_count"] = int(rc or 0)
+            except Exception as exc:
+                logger.debug("Row count failed for %s.%s: %s", t["schema_name"], t["table_name"], exc)
+                t["row_count"] = None
 
         # Enrich auto-generated descriptions with gpt-4o-mini (<=150 words) before embedding
         if compute_embeddings and (settings.openai_api_key or "").strip():
@@ -724,13 +753,38 @@ async def build_catalog(
             print(summary_msg)
             logger.info(summary_msg)
 
-        # Generate proposed unified views file for twin groups missing a v_* view (for human review)
+        # Generate proposed unified views file for twin groups missing a v_* view,
+        # and audit existing v_* views for unexposed clinical columns on covered base tables.
         existing_views = {t["table_name"] for t in table_records if t["kind"] == "view"}
         proposed_sql_lines: list[str] = []
         for stem, fq_list in sorted(twin_groups_seen.items()):
             if not any(stem in v for v in existing_views) and len(fq_list) >= 2:
                 proposed_sql_lines.append(f"-- Proposed unified view for twin group '{stem}' ({', '.join(fq_list)})")
                 proposed_sql_lines.append(f"-- CREATE OR REPLACE VIEW public.v_{stem}_all AS ...")
+
+        cols_by_tbl_map: dict[str, set[str]] = {}
+        for c in col_records:
+            if not c["is_sensitive"]:
+                cols_by_tbl_map.setdefault(c["table_name"], set()).add(c["column_name"].lower())
+        skip_audit_cols = _AUDIT_COLUMNS | METADATA_FK_COLUMNS | {"id", "patient_id"}
+        view_column_gaps: dict[str, list[str]] = {}
+        for vname, base_t, _ in view_lineage_rows:
+            vcols = cols_by_tbl_map.get(vname, set())
+            bcols = cols_by_tbl_map.get(base_t, set())
+            if not vcols or not bcols:
+                continue
+            for bc in sorted(bcols):
+                if bc in skip_audit_cols:
+                    continue
+                stem = bc[:-3] if bc.endswith("_id") else bc
+                if bc in vcols or stem in vcols or any(stem in vc for vc in vcols):
+                    continue
+                view_column_gaps.setdefault(vname, [])
+                entry = f"{base_t}.{bc}"
+                if entry not in view_column_gaps[vname]:
+                    view_column_gaps[vname].append(entry)
+        for vname, gaps in sorted(view_column_gaps.items()):
+            proposed_sql_lines.append(f"-- View '{vname}' omits base clinical columns: {', '.join(gaps[:25])}")
         if proposed_sql_lines:
             prop_dir = Path(__file__).resolve().parent.parent.parent / "migrations" / "_proposed"
             prop_dir.mkdir(parents=True, exist_ok=True)
@@ -754,10 +808,12 @@ async def build_catalog(
                         """
                         INSERT INTO chatbot.catalog_tables (
                             table_name, schema_name, domain, kind, description, description_source,
-                            reviewed, business_rules, display_columns, is_active_col, twin_group, text_hash, embedding, tsv, updated_at
+                            reviewed, business_rules, display_columns, is_active_col, twin_group, text_hash,
+                            embedding, tsv, row_count, row_count_updated_at, updated_at
                         ) VALUES (
                             $1, $2, $3, $4, $5, $6,
-                            $7, $8::jsonb, $9, $10, $11, $12, $13, to_tsvector('english', $14), now()
+                            $7, $8::jsonb, $9, $10, $11, $12,
+                            $13, to_tsvector('english', $14), $15, now(), now()
                         )
                         ON CONFLICT (table_name) DO UPDATE SET
                             schema_name = EXCLUDED.schema_name,
@@ -773,22 +829,26 @@ async def build_catalog(
                             text_hash = EXCLUDED.text_hash,
                             embedding = EXCLUDED.embedding,
                             tsv = EXCLUDED.tsv,
+                            row_count = EXCLUDED.row_count,
+                            row_count_updated_at = now(),
                             updated_at = now();
                         """,
                         t["table_name"], t["schema_name"], t["domain"], t["kind"],
                         t["description"], t["description_source"], t["reviewed"],
                         json.dumps(t["business_rules"]), t["display_columns"], t["is_active_col"], t["twin_group"],
-                        t["text_hash"], emb_param, tsv_text,
+                        t["text_hash"], emb_param, tsv_text, t["row_count"],
                     )
                 else:
                     await conn.execute(
                         """
                         INSERT INTO chatbot.catalog_tables (
                             table_name, schema_name, domain, kind, description, description_source,
-                            reviewed, business_rules, display_columns, is_active_col, twin_group, text_hash, tsv, updated_at
+                            reviewed, business_rules, display_columns, is_active_col, twin_group, text_hash,
+                            tsv, row_count, row_count_updated_at, updated_at
                         ) VALUES (
                             $1, $2, $3, $4, $5, $6,
-                            $7, $8::jsonb, $9, $10, $11, $12, to_tsvector('english', $13), now()
+                            $7, $8::jsonb, $9, $10, $11, $12,
+                            to_tsvector('english', $13), $14, now(), now()
                         )
                         ON CONFLICT (table_name) DO UPDATE SET
                             schema_name = EXCLUDED.schema_name,
@@ -803,12 +863,14 @@ async def build_catalog(
                             twin_group = EXCLUDED.twin_group,
                             text_hash = EXCLUDED.text_hash,
                             tsv = EXCLUDED.tsv,
+                            row_count = EXCLUDED.row_count,
+                            row_count_updated_at = now(),
                             updated_at = now();
                         """,
                         t["table_name"], t["schema_name"], t["domain"], t["kind"],
                         t["description"], t["description_source"], t["reviewed"],
                         json.dumps(t["business_rules"]), t["display_columns"], t["is_active_col"], t["twin_group"],
-                        t["text_hash"], tsv_text,
+                        t["text_hash"], tsv_text, t["row_count"],
                     )
 
             for c in col_records:
@@ -968,6 +1030,7 @@ async def build_catalog(
         "embeddings_skipped": skipped_embed_count,
         "failed_embeddings": failed_embed_ids,
         "has_pgvector": has_vector,
+        "view_column_gaps": {k: len(v) for k, v in view_column_gaps.items()},
     }
 
 
@@ -992,9 +1055,9 @@ async def _rebuild_catalog_values(
             continue
         if c["role"] not in ("label", "category") or not c["value_indexable"] or c["is_sensitive"]:
             continue
-        # Index columns on lookup/FK-target tables, or explicitly value_indexable label/category columns
-        is_lookup = tinfo["kind"] == "lookup" or tbl in fk_targets
-        if not is_lookup and not c.get("reviewed"):
+        # Index columns on lookup/FK-target tables, unified views (Fix 3), or reviewed columns
+        is_lookup_or_view = tinfo["kind"] in ("lookup", "view") or tbl in fk_targets
+        if not is_lookup_or_view and not c.get("reviewed"):
             continue
         schema = schema_by_tbl.get(tbl, tinfo["schema_name"])
         try:
@@ -1004,14 +1067,16 @@ async def _rebuild_catalog_values(
             if not distinct_cnt or int(distinct_cnt) > max_distinct:
                 continue
             rows = await conn.fetch(
-                f"SELECT DISTINCT {cname} AS val FROM {schema}.{tbl} WHERE {cname} IS NOT NULL LIMIT $1;",
+                f"SELECT DISTINCT {cname} AS val FROM {schema}.{tbl} WHERE {cname} IS NOT NULL ORDER BY 1 LIMIT $1;",
                 max_distinct,
             )
-            entity_type = tbl.replace("_lookup", "")
+            entity_type = tbl if tinfo["kind"] == "view" else tbl.replace("_lookup", "")
+            vals_list: list[str] = []
             for r in rows:
                 val = str(r["val"]).strip()
                 if len(val) < 2:
                     continue
+                vals_list.append(val)
                 await conn.execute(
                     """
                     INSERT INTO chatbot.catalog_values (entity_type, value, normalized_value, target_table, target_column)
@@ -1019,6 +1084,15 @@ async def _rebuild_catalog_values(
                     ON CONFLICT DO NOTHING;
                     """,
                     entity_type, val, val.lower(), tbl, cname,
+                )
+            if vals_list and tinfo["kind"] == "view":
+                await conn.execute(
+                    """
+                    UPDATE chatbot.catalog_columns
+                    SET allowed_values = $1::jsonb
+                    WHERE table_name = $2 AND column_name = $3;
+                    """,
+                    json.dumps(vals_list), tbl, cname,
                 )
         except Exception as exc:
             logger.debug("Skipping value indexing for %s.%s: %s", tbl, cname, exc)

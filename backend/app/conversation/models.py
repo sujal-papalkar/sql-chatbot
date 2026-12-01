@@ -15,9 +15,12 @@ class PendingOption(BaseModel):
 
 
 class PendingAction(BaseModel):
-    type: Literal["offer_export", "confirm_patient", "clarify_table", "confirm_value"]
+    type: Literal["offer_export", "confirm_patient", "clarify_table", "confirm_value", "clarify_query"]
     options: list[PendingOption] = Field(default_factory=list)
     question_ref: str = ""
+    clarification_question: str = ""
+    clarification_field: str = ""
+    clarification_answers: dict[str, str] = Field(default_factory=dict)
     expires_at: datetime
 
 

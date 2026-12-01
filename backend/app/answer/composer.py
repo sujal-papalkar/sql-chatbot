@@ -93,6 +93,11 @@ def compose_answer(
         return f"{prefix}{title}: {val}", suggestions
 
     if is_large_data:
+        if truncated:
+            return (
+                f"{prefix}The result reached the query limit. Narrow the filters to retrieve the complete result.",
+                [],
+            )
         msg = (
             f"{prefix}Found {total_rows} records (showing preview). "
             "Would you like me to export the full dataset to PDF?"
@@ -107,8 +112,22 @@ def compose_answer(
     )
     sections = []
     for t in tables_data:
-        cnt = len(t.get("rows", []))
-        sections.append(f"{t.get('title', 'Results')}\nReturned {cnt} record{'s' if cnt != 1 else ''}{trunc_note}.")
+        rows_list = t.get("rows", [])
+        cnt = len(rows_list)
+        header = f"{t.get('title', 'Results')}\nReturned {cnt} record{'s' if cnt != 1 else ''}{trunc_note}."
+        if 1 <= cnt <= 3:
+            detail_lines = []
+            for row in rows_list:
+                parts = [
+                    f"{k.replace('_', ' ')}: {v}"
+                    for k, v in row.items()
+                    if v is not None and str(v).strip() != "" and k not in ("id", "patient_id")
+                ]
+                if parts:
+                    detail_lines.append("• " + " | ".join(parts))
+            if detail_lines:
+                header += "\n" + "\n".join(detail_lines)
+        sections.append(header)
 
     suggestions = generate_suggestions_from_catalog(
         used_tables=used_tables or [],

@@ -219,9 +219,13 @@ export default function App() {
     setInput("");
     setLoading(true);
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 50000);
+
     try {
       const response = await fetch("/chat/query", {
         method: "POST",
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${activeToken}`,
@@ -229,10 +233,14 @@ export default function App() {
         body: JSON.stringify({ conversation_id: conversationId, message: finalQuestion }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch((error) => {
+        if (controller.signal.aborted || response.ok) throw error;
+        return null;
+      });
+      clearTimeout(timeout);
 
       if (!response.ok) {
-        throw new Error(data.detail || "Request failed");
+        throw new Error(data?.detail || `Chat request failed (HTTP ${response.status}).`);
       }
 
       if (data.conversation_id) {
@@ -261,11 +269,14 @@ export default function App() {
       const errorMessage = {
         id: Date.now() + 1,
         sender: "error",
-        text: err.message || "An unexpected error occurred",
+        text: controller.signal.aborted
+          ? "The chatbot took too long to respond. Please retry your question."
+          : err.message || "An unexpected error occurred",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
+      clearTimeout(timeout);
       setLoading(false);
       setExportFormat("");
     }

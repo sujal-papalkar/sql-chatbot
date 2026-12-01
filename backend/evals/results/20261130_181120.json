@@ -1,0 +1,635 @@
+{
+  "summary": {
+    "timestamp": "2026-11-30T18:11:20.273174+00:00",
+    "golden_file": "golden_v2.yaml",
+    "total_cases": 50,
+    "intent_accuracy_pct": 100.0,
+    "normalization_accuracy_pct": 86.0,
+    "exact_mandatory_table_accuracy_pct": 100.0,
+    "table_precision_pct": 100.0,
+    "table_recall_pct": 100.0,
+    "table_f1_pct": 100.0,
+    "scope_accuracy_pct": 100.0,
+    "baseline_visit_confusion": {
+      "baseline_as_baseline": 0,
+      "baseline_as_visit": 0,
+      "visit_as_baseline": 0,
+      "visit_as_visit": 0
+    },
+    "sql_execution_accuracy_pct": 100.0,
+    "sql_semantic_accuracy_pct": 100.0,
+    "clarification_precision_pct": 100.0,
+    "clarification_recall_pct": 100.0,
+    "end_to_end_accuracy_pct": 0.0,
+    "failure_rate_pct": 100.0,
+    "mean_retrieval_latency_ms": 0.0,
+    "mean_e2e_latency_ms": 0.0
+  },
+  "cases": [
+    {
+      "id": "base_01",
+      "scope": "baseline",
+      "question": "How many active patients are registered?",
+      "expected_tables": [
+        "patient_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "How many active patients are registered?"
+    },
+    {
+      "id": "base_02",
+      "scope": "baseline",
+      "question": "List female patients",
+      "expected_tables": [
+        "patient_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "List female patients."
+    },
+    {
+      "id": "base_03",
+      "scope": "baseline",
+      "question": "Show patients with blood group O+",
+      "expected_tables": [
+        "patient_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show patients with blood group O positive."
+    },
+    {
+      "id": "base_04",
+      "scope": "baseline",
+      "question": "Which patients live in Pune?",
+      "expected_tables": [
+        "v_patient_summary"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Which patients live in Pune?"
+    },
+    {
+      "id": "base_05",
+      "scope": "baseline",
+      "question": "Give me contact numbers of all active patients",
+      "expected_tables": [
+        "patient_master",
+        "patient_contact_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "What are the contact numbers of all active patients?"
+    },
+    {
+      "id": "base_06",
+      "scope": "baseline",
+      "question": "Show details of patient RCC-RAC-2026-001",
+      "expected_tables": [
+        "v_patient_summary"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show details of patient RCC-RAC-2026-001."
+    },
+    {
+      "id": "base_07",
+      "scope": "baseline",
+      "question": "Show baseline personal medical details",
+      "expected_tables": [
+        "dwc_baseline_personal_medical_details"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show baseline personal medical details."
+    },
+    {
+      "id": "base_08",
+      "scope": "baseline",
+      "question": "show sugar patients",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show patients with diabetes."
+    },
+    {
+      "id": "base_09",
+      "scope": "baseline",
+      "question": "pateints with diabtes",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Patients with diabetes"
+    },
+    {
+      "id": "base_10",
+      "scope": "baseline",
+      "question": "How many patients have high BP?",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "How many patients have hypertension?"
+    },
+    {
+      "id": "base_11",
+      "scope": "baseline",
+      "question": "kitne patients ko madhumeh hai?",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "How many patients have diabetes?"
+    },
+    {
+      "id": "base_12",
+      "scope": "baseline",
+      "question": "List active patients without diabetes",
+      "expected_tables": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "List active patients without diabetes."
+    },
+    {
+      "id": "base_13",
+      "scope": "baseline",
+      "question": "Show baseline allopathy diagnosis",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show all baseline allopathy diagnoses."
+    },
+    {
+      "id": "base_14",
+      "scope": "baseline",
+      "question": "Show baseline Ayurvedic diagnosis",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show baseline Ayurvedic diagnosis."
+    },
+    {
+      "id": "base_15",
+      "scope": "baseline",
+      "question": "Which patients have Carcinoma Breast?",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Which patients have breast carcinoma?"
+    },
+    {
+      "id": "base_16",
+      "scope": "baseline",
+      "question": "List patients taking Metformin",
+      "expected_tables": [
+        "v_medication_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "List patients taking Metformin."
+    },
+    {
+      "id": "base_17",
+      "scope": "baseline",
+      "question": "How many medication records are there in total?",
+      "expected_tables": [
+        "v_medication_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "How many medication records are there in total?"
+    },
+    {
+      "id": "base_18",
+      "scope": "baseline",
+      "question": "Patients with both diabetes and hypertension",
+      "expected_tables": [
+        "v_comorbidity_all",
+        "patient_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "List patients with both diabetes and hypertension."
+    },
+    {
+      "id": "base_19",
+      "scope": "baseline",
+      "question": "Show DWC patients with CKD",
+      "expected_tables": [
+        "v_comorbidity_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show DWC patients with chronic kidney disease."
+    },
+    {
+      "id": "base_20",
+      "scope": "baseline",
+      "question": "Count of active patients per clinic",
+      "expected_tables": [
+        "v_patient_summary"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "What is the count of active patients per clinic?"
+    },
+    {
+      "id": "base_21",
+      "scope": "baseline",
+      "question": "Show baseline surgical history",
+      "expected_tables": [
+        "dwc_baseline_surgical_history",
+        "rac_baseline_surgical_history"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show the baseline surgical history."
+    },
+    {
+      "id": "base_22",
+      "scope": "baseline",
+      "question": "Show baseline chemo radiation records",
+      "expected_tables": [
+        "v_chemo_radiation_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show baseline chemotherapy and radiation records."
+    },
+    {
+      "id": "base_23",
+      "scope": "baseline",
+      "question": "List active patients with no comorbidity records",
+      "expected_tables": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "List active patients without any comorbidity records."
+    },
+    {
+      "id": "base_24",
+      "scope": "baseline",
+      "question": "Pune ke female patients dikhao",
+      "expected_tables": [
+        "v_patient_summary"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show female patients in Pune."
+    },
+    {
+      "id": "base_25",
+      "scope": "baseline",
+      "question": "patients with zyxwvutqqq condition",
+      "expected_tables": [],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show patients with the zyxwvutqqq condition."
+    },
+    {
+      "id": "visit_01",
+      "scope": "visit",
+      "question": "How many visits are recorded in total?",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "How many visits are recorded in total?"
+    },
+    {
+      "id": "visit_02",
+      "scope": "visit",
+      "question": "How many distinct patients have had a visit?",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "How many distinct patients have had a visit?"
+    },
+    {
+      "id": "visit_03",
+      "scope": "visit",
+      "question": "Show all patient visits",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show all patient visits."
+    },
+    {
+      "id": "visit_04",
+      "scope": "visit",
+      "question": "Show the latest visit for each patient",
+      "expected_tables": [
+        "v_latest_visit"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show the latest visit for each patient."
+    },
+    {
+      "id": "visit_05",
+      "scope": "visit",
+      "question": "Show RAC visit records",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show records of visits to the RAC clinic."
+    },
+    {
+      "id": "visit_06",
+      "scope": "visit",
+      "question": "Show DWC follow-up visit records",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show DWC follow-up visit records."
+    },
+    {
+      "id": "visit_07",
+      "scope": "visit",
+      "question": "Show visits in November 2026",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show visits in November 2026."
+    },
+    {
+      "id": "visit_08",
+      "scope": "visit",
+      "question": "How many visits happened in October 2026?",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "How many visits occurred in October 2026?"
+    },
+    {
+      "id": "visit_09",
+      "scope": "visit",
+      "question": "Show visit history of patient RCC-DWC-2026-010",
+      "expected_tables": [
+        "v_visit_all",
+        "patient_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show the visit history of patient RCC-DWC-2026-010."
+    },
+    {
+      "id": "visit_10",
+      "scope": "visit",
+      "question": "Which patients have more than one visit?",
+      "expected_tables": [
+        "v_visit_all",
+        "patient_master"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Which patients have more than one visit?"
+    },
+    {
+      "id": "visit_11",
+      "scope": "visit",
+      "question": "Show visit medical events",
+      "expected_tables": [
+        "dwc_visit_medical_event"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show visit medical events."
+    },
+    {
+      "id": "visit_12",
+      "scope": "visit",
+      "question": "Show visit allopathy diagnosis",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show allopathy diagnoses for visits."
+    },
+    {
+      "id": "visit_13",
+      "scope": "visit",
+      "question": "Show visit Ayurvedic diagnosis",
+      "expected_tables": [
+        "v_diagnosis_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show visits with Ayurvedic diagnosis."
+    },
+    {
+      "id": "visit_14",
+      "scope": "visit",
+      "question": "Show DWC visit symptoms",
+      "expected_tables": [
+        "dwc_visit_symptom"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "What are the symptoms recorded during DWC visits?"
+    },
+    {
+      "id": "visit_15",
+      "scope": "visit",
+      "question": "Show RAC visit present complaints",
+      "expected_tables": [
+        "rac_visit_present_complaints"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "What are the present complaints for visits in the RAC clinic?"
+    },
+    {
+      "id": "visit_16",
+      "scope": "visit",
+      "question": "Show visit admission records",
+      "expected_tables": [
+        "dwc_visit_admission_records",
+        "rac_visit_admission_records"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show visit admission records."
+    },
+    {
+      "id": "visit_17",
+      "scope": "visit",
+      "question": "Show next follow-up dates scheduled during visits",
+      "expected_tables": [
+        "dwc_visit_next_follow_up",
+        "rac_visit_next_follow_up"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "What are the next follow-up dates scheduled during visits?"
+    },
+    {
+      "id": "visit_18",
+      "scope": "visit",
+      "question": "Show medications prescribed during DWC visits",
+      "expected_tables": [
+        "dwc_visit_medicine"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show medications prescribed during DWC visits."
+    },
+    {
+      "id": "visit_19",
+      "scope": "visit",
+      "question": "Show RAC visit current medicines",
+      "expected_tables": [
+        "rac_visit_current_medicines"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show the current medications for RAC visits."
+    },
+    {
+      "id": "visit_20",
+      "scope": "visit",
+      "question": "Count of visits per clinic",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "What is the count of visits per clinic?"
+    },
+    {
+      "id": "visit_21",
+      "scope": "visit",
+      "question": "Show RAC visits in November 2026",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show visits in the RAC clinic for November 2026."
+    },
+    {
+      "id": "visit_22",
+      "scope": "visit",
+      "question": "Show latst visist of patietns",
+      "expected_tables": [
+        "v_latest_visit"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show the latest visits of patients."
+    },
+    {
+      "id": "visit_23",
+      "scope": "visit",
+      "question": "List all fu visits in DWC",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "List all follow-up visits in DWC."
+    },
+    {
+      "id": "visit_24",
+      "scope": "visit",
+      "question": "kitne patients ki visit November 2026 me hui?",
+      "expected_tables": [
+        "v_visit_all"
+      ],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "How many patients had a visit in November 2026?"
+    },
+    {
+      "id": "visit_25",
+      "scope": "visit",
+      "question": "show visit qwertzuiop details",
+      "expected_tables": [],
+      "status": "FAIL",
+      "failure_reason": "exception: ValidationError: 1 validation error for CatalogTable\ndescription_source\n  Input should be 'auto' or 'human' [type=literal_error, input_value='llm', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "intent": "data_query",
+      "normalized_question": "Show the details of the visit for the patient with the identifier 'qwertzuiop'."
+    }
+  ]
+}

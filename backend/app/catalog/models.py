@@ -28,12 +28,13 @@ class CatalogTable(BaseModel):
     domain: str = "general"
     kind: Literal["table", "view", "master", "lookup", "patient_root", "security"] = "table"
     description: str = ""
-    description_source: Literal["auto", "human"] = "auto"
+    description_source: Literal["auto", "human", "llm"] = "auto"
     reviewed: bool = False
     business_rules: list[str] = Field(default_factory=list)
     display_columns: list[str] = Field(default_factory=list)
     is_active_col: bool = False
     twin_group: str | None = None
+    row_count: int | None = None
     columns: list[CatalogColumn] = Field(default_factory=list)
 
 

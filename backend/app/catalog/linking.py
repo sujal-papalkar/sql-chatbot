@@ -27,6 +27,11 @@ from app.llm.schemas import SpanItem
 logger = logging.getLogger("sql_chatbot.catalog.linking")
 _STEMMER = snowballstemmer.stemmer("english")
 _MONTH_WORDS = {m.lower() for m in list(calendar.month_name)[1:] + list(calendar.month_abbr)[1:] if m}
+_LINK_TOKEN_ALIASES: dict[str, str] = {
+    "fu": "follow up",
+    "followup": "follow up",
+    "follow-up": "follow up",
+}
 _last_vec_warn_ts: float = 0.0
 _pgvector_ready: bool | None = None
 
@@ -43,7 +48,11 @@ async def _is_pgvector_ready(conn) -> bool:
             _pgvector_ready = False
             return False
         has_rows = await conn.fetchval(
-            "SELECT EXISTS (SELECT 1 FROM chatbot.catalog_values WHERE embedding IS NOT NULL LIMIT 1);"
+            """
+            SELECT EXISTS (SELECT 1 FROM chatbot.catalog_values WHERE embedding IS NOT NULL LIMIT 1)
+                OR EXISTS (SELECT 1 FROM chatbot.catalog_tables WHERE embedding IS NOT NULL LIMIT 1)
+                OR EXISTS (SELECT 1 FROM chatbot.catalog_columns WHERE embedding IS NOT NULL LIMIT 1);
+            """
         )
         if not isinstance(has_rows, bool):
             return True
@@ -92,6 +101,7 @@ class LinkingOutcome:
     resolved_values: list[LinkedEntity] = field(default_factory=list)
     schema_concepts: list[LinkedEntity] = field(default_factory=list)
     unresolved_terms: list[tuple[str, list[LinkCandidate]]] = field(default_factory=list)
+    group_terms: list[tuple[str, list[LinkCandidate]]] = field(default_factory=list)
     ask_raw: str = ""
     ask_options: list[LinkCandidate] = field(default_factory=list)
     schema_evidence_tables: list[str] = field(default_factory=list)
@@ -187,13 +197,13 @@ async def unified_search(
                        normalized_value AS norm_val,
                        target_table,
                        target_column,
-                       CASE WHEN normalized_value = $1 THEN 1.0
-                            ELSE (0.30 * similarity(normalized_value, $1) + 0.70 * word_similarity($1, normalized_value))
+                       CASE WHEN replace(normalized_value, '-', ' ') = replace($1, '-', ' ') THEN 1.0
+                            ELSE (0.30 * similarity(replace(normalized_value, '-', ' '), replace($1, '-', ' ')) + 0.70 * word_similarity(replace($1, '-', ' '), replace(normalized_value, '-', ' ')))
                        END AS trgm_sim
                 FROM chatbot.catalog_values
-                WHERE normalized_value % $1
-                   OR $1 <% normalized_value
-                   OR (normalized_value LIKE '%' || $1 || '%' AND length($1) >= 4)
+                WHERE replace(normalized_value, '-', ' ') % replace($1, '-', ' ')
+                   OR replace($1, '-', ' ') <% replace(normalized_value, '-', ' ')
+                   OR (replace(normalized_value, '-', ' ') LIKE '%' || replace($1, '-', ' ') || '%' AND length($1) >= 4)
 
                 UNION ALL
 
@@ -406,6 +416,12 @@ async def unified_search(
             if w_sum > 0:
                 fused = fused / w_sum
 
+        # Fix 3: Prefer unified view columns over lookup/master table columns when both match
+        t_base_l = (r["target_table"] or "").split(".")[-1].lower()
+        ct_obj = cache.tables.get(t_base_l)
+        if r["source_type"] == "value" and ct_obj and ct_obj.kind == "view":
+            fused = min(1.0, fused + 0.05)
+
         scored.append(
             LinkCandidate(
                 value=r["val"],
@@ -454,11 +470,12 @@ async def link_spans(
     resolved_values: list[LinkedEntity] = []
     schema_concepts: list[LinkedEntity] = []
     unresolved_terms: list[tuple[str, list[LinkCandidate]]] = []
+    group_terms: list[tuple[str, list[LinkCandidate]]] = []
     schema_evidence: list[str] = []
     trace: list[dict[str, Any]] = []
     vector_status: dict[str, bool] = {"disabled": False}
 
-    raw_items: list[tuple[str, str]] = []
+    raw_items: list[tuple[str, str, bool]] = []
     for sp in spans:
         r = (sp.raw or "").strip()
         n = (sp.normalized or r).strip()
@@ -466,16 +483,17 @@ async def link_spans(
             continue
         if n.lower() in _MONTH_WORDS or r.lower() in _MONTH_WORDS or n.isdigit():
             continue
-        raw_items.append((r, n))
+        raw_items.append((r, n, sp.match_scope == "group"))
 
     if not raw_items and unknown_or_near_tokens:
         for tok in unknown_or_near_tokens:
             if len(tok) >= 3 and not (tok.startswith("<") and tok.endswith(">")):
-                raw_items.append((tok, tok))
+                raw_items.append((tok, tok, False))
 
-    for raw_phrase, norm_phrase in raw_items:
-        # Score 1..3-gram sub-spans across BOTH raw and normalized forms
-        ngrams = _generate_ngrams(norm_phrase, idf)
+    for raw_phrase, norm_phrase, group_scope in raw_items:
+        # Score 1..3-gram sub-spans across BOTH raw and normalized forms (plus token aliases like fu -> follow up)
+        alias_norm = _LINK_TOKEN_ALIASES.get(norm_phrase.lower()) or _LINK_TOKEN_ALIASES.get(raw_phrase.lower())
+        ngrams = _generate_ngrams(alias_norm or norm_phrase, idf)
         if raw_phrase.lower() != norm_phrase.lower():
             ngrams.extend(_generate_ngrams(raw_phrase, idf))
 
@@ -483,11 +501,20 @@ async def link_spans(
         best_cands: list[LinkCandidate] = []
         best_score = -1.0
         best_ngram = norm_phrase
+        group_candidates: dict[tuple[str, str, str], LinkCandidate] = {}
 
         for ng, info_factor in ngrams[:10]:
             cands = await unified_search(ng, limit=5, vector_status=vector_status)
             if not cands:
                 continue
+            if group_scope:
+                for candidate in cands:
+                    if candidate.source_type not in ("value", "learned"):
+                        continue
+                    key = (candidate.target_table, candidate.target_column, candidate.value.casefold())
+                    previous = group_candidates.get(key)
+                    if previous is None or candidate.score > previous.score:
+                        group_candidates[key] = candidate
             adj_top = cands[0].score * info_factor
             if adj_top > best_score:
                 best_score = adj_top
@@ -512,11 +539,54 @@ async def link_spans(
             }
         )
 
+        if group_scope:
+            # Related labels are evidence for locating the group, not an exhaustive set of members.
+            candidates = sorted(group_candidates.values(), key=lambda c: c.score, reverse=True)[:8]
+            group_terms.append((norm_phrase, candidates))
+            for candidate in [*candidates, *best_cands[:2]]:
+                if candidate.target_table and candidate.target_table not in schema_evidence:
+                    schema_evidence.append(candidate.target_table)
+            continue
+
         if not best_cands:
             unresolved_terms.append((raw_phrase, []))
             continue
 
         top = best_cands[0]
+        # Fix 3: If user term/stem is a prefix of 2+ distinct values in the top value family
+        # (e.g. "diabetes" -> "Type 2 Diabetes Mellitus", "Gestational Diabetes"), resolve as ILIKE '%stem%'
+        if top.source_type in ("value", "learned"):
+            stems = _stem_tokens(best_ngram)
+            stem_tok = stems[0] if stems else best_ngram.lower()
+            if len(stem_tok) >= 4:
+                same_fam_vals = {
+                    c.value.strip().lower(): c
+                    for c in best_cands
+                    if c.source_type in ("value", "learned")
+                    and c.target_table == top.target_table
+                    and c.target_column == top.target_column
+                    and any(
+                        w.startswith(stem_tok) or w.startswith(best_ngram.lower())
+                        for w in re.findall(r"[a-z0-9]+", c.normalized_value.lower())
+                    )
+                }
+                if len(same_fam_vals) >= 2:
+                    resolved_values.append(
+                        LinkedEntity(
+                            raw=raw_phrase,
+                            matched_ngram=best_ngram,
+                            resolved_value=f"ILIKE '%{stem_tok}%'",
+                            target_table=top.target_table,
+                            target_column=top.target_column,
+                            entity_type=top.entity_type,
+                            source_type=top.source_type,
+                            score=top.score,
+                        )
+                    )
+                    if top.target_table and top.target_table not in schema_evidence:
+                        schema_evidence.append(top.target_table)
+                    continue
+
         same_kind_cands = [
             c for c in best_cands[1:]
             if (c.source_type in ("value", "learned")) == (top.source_type in ("value", "learned"))
@@ -596,6 +666,7 @@ async def link_spans(
                     status="ambiguous",
                     resolved_values=resolved_values,
                     schema_concepts=schema_concepts,
+                    group_terms=group_terms,
                     ask_raw=raw_phrase,
                     ask_options=deduped_opts[:4],
                     schema_evidence_tables=schema_evidence,
@@ -628,6 +699,7 @@ async def link_spans(
         status="resolved" if (resolved_values or schema_concepts) else "ok",
         resolved_values=resolved_values,
         schema_concepts=schema_concepts,
+        group_terms=group_terms,
         unresolved_terms=unresolved_terms,
         schema_evidence_tables=schema_evidence,
         trace=trace,

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
@@ -14,6 +15,28 @@ from app.llm.schemas import CarriedFilters
 
 
 class ConversationRepo:
+    def __init__(self, connection=None):
+        self.connection = connection
+
+    @asynccontextmanager
+    async def _connection(self):
+        if self.connection is not None:
+            yield self.connection
+            return
+        pool = await get_pool()
+        async with pool.acquire() as conn:
+            yield conn
+
+    @asynccontextmanager
+    async def turn_transaction(self, conversation_id: uuid.UUID):
+        async with self._connection() as conn:
+            async with conn.transaction():
+                await conn.fetchval(
+                    "SELECT id FROM chatbot.conversations WHERE id = $1 FOR UPDATE;",
+                    conversation_id,
+                )
+                yield ConversationRepo(conn)
+
     async def get_or_create_conversation(
         self,
         *,
@@ -123,8 +146,7 @@ class ConversationRepo:
         )
 
     async def next_turn_idx(self, conversation_id: uuid.UUID) -> int:
-        pool = await get_pool()
-        async with pool.acquire() as conn:
+        async with self._connection() as conn:
             val = await conn.fetchval(
                 "SELECT COALESCE(MAX(idx), -1) + 1 FROM chatbot.turns WHERE conversation_id = $1;",
                 conversation_id,
@@ -132,8 +154,7 @@ class ConversationRepo:
             return int(val or 0)
 
     async def save_turn(self, turn: Turn) -> None:
-        pool = await get_pool()
-        async with pool.acquire() as conn:
+        async with self._connection() as conn:
             await conn.execute(
                 """
                 INSERT INTO chatbot.turns (
@@ -177,8 +198,7 @@ class ConversationRepo:
     async def save_turn_results(self, turn_id: uuid.UUID, tables_data: list[dict[str, Any]]) -> None:
         if not tables_data:
             return
-        pool = await get_pool()
-        async with pool.acquire() as conn:
+        async with self._connection() as conn:
             async with conn.transaction():
                 for idx, tbl in enumerate(tables_data):
                     cols = tbl.get("columns", [])
@@ -199,8 +219,7 @@ class ConversationRepo:
                     )
 
     async def load_turn_results(self, turn_id: uuid.UUID) -> list[dict[str, Any]]:
-        pool = await get_pool()
-        async with pool.acquire() as conn:
+        async with self._connection() as conn:
             rows = await conn.fetch(
                 """
                 SELECT table_idx, title, columns, rows, row_count
@@ -229,8 +248,7 @@ class ConversationRepo:
         resolved_entities: dict[str, Any] | None = None,
         title: str | None = None,
     ) -> None:
-        pool = await get_pool()
-        async with pool.acquire() as conn:
+        async with self._connection() as conn:
             row = await conn.fetchrow(
                 "SELECT last_result_turn_id, pending_action, state, title FROM chatbot.conversations WHERE id = $1;",
                 conversation_id,

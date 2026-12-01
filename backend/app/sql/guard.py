@@ -69,36 +69,60 @@ def check_role_table_access(
             )
 
 
+_EXPLICIT_WITH_RECORD_RE = re.compile(
+    r"\b(?:with|having|who\s+have|diagnosed\s+with|on\s+medications?|suffering\s+from)\b",
+    re.IGNORECASE,
+)
+
+
 def _clinic_ref_columns(
     catalog_tables: dict[str, CatalogTable],
     catalog_fks: list[CatalogFK] | None = None,
+    fail_on_ambiguous: bool = False,
 ) -> dict[str, str]:
     """
-    Determine which catalog tables carry a clinic reference column, using
-    catalog column roles (`clinic_ref`) and FKs to the clinic table.
+    Determine which catalog tables carry a clinic reference column.
+    Prefers `clinic_id`; excludes `transfer_from_*` and `*clinical*`; fails closed if ambiguous.
     """
-    clinic_cols: dict[str, str] = {}
+    candidates_by_tbl: dict[str, list[str]] = {}
     clinic_target_tables: set[str] = set()
 
     for tname, ct in catalog_tables.items():
+        tl = tname.lower()
         for col in ct.columns:
-            if col.role == "clinic_ref":
-                clinic_cols[tname.lower()] = col.column_name
+            cl = col.column_name.lower()
+            if cl.startswith("transfer_from_") or "_clinical_" in cl or cl.startswith("clinical_"):
+                continue
+            if col.role == "clinic_ref" or cl == "clinic_id":
+                candidates_by_tbl.setdefault(tl, [])
+                if col.column_name not in candidates_by_tbl[tl]:
+                    candidates_by_tbl[tl].append(col.column_name)
                 if catalog_fks:
                     for fk in catalog_fks:
-                        if (
-                            fk.src_table.split(".")[-1].lower() == tname.lower()
-                            and fk.src_column.lower() == col.column_name.lower()
-                        ):
+                        if fk.src_table.split(".")[-1].lower() == tl and fk.src_column.lower() == cl:
                             clinic_target_tables.add(fk.dst_table.split(".")[-1].lower())
 
     if catalog_fks and clinic_target_tables:
         for fk in catalog_fks:
             dst = fk.dst_table.split(".")[-1].lower()
             src = fk.src_table.split(".")[-1].lower()
-            if dst in clinic_target_tables and src in catalog_tables and src not in clinic_cols:
-                clinic_cols[src] = fk.src_column
+            sc = fk.src_column.lower()
+            if sc.startswith("transfer_from_") or "_clinical_" in sc or sc.startswith("clinical_"):
+                continue
+            if dst in clinic_target_tables and src in catalog_tables:
+                candidates_by_tbl.setdefault(src, [])
+                if fk.src_column not in candidates_by_tbl[src]:
+                    candidates_by_tbl[src].append(fk.src_column)
 
+    clinic_cols: dict[str, str] = {}
+    for tl, cols in candidates_by_tbl.items():
+        low_map = {c.lower(): c for c in cols}
+        if "clinic_id" in low_map:
+            clinic_cols[tl] = low_map["clinic_id"]
+        elif len(cols) == 1:
+            clinic_cols[tl] = cols[0]
+        elif fail_on_ambiguous:
+            raise SQLGuardError(f"Ambiguous clinic scope columns on '{tl}': {cols}")
     return clinic_cols
 
 
@@ -244,7 +268,9 @@ def _enforce_is_active(parsed: exp.Expression, catalog_tables: dict[str, Catalog
         for tbl_node, join_node in tbl_nodes:
             tname = tbl_node.name.lower()
             ct = catalog_tables.get(tname)
-            if not ct or not ct.is_active_col:
+            if not ct or not ct.is_active_col or ct.kind == "view":
+                continue
+            if join_node and (join_node.side or "").upper() == "LEFT" and ct.kind in ("lookup", "master"):
                 continue
             alias = (tbl_node.alias or tbl_node.name)
             al_l = alias.lower()
@@ -264,8 +290,12 @@ def _enforce_is_active(parsed: exp.Expression, catalog_tables: dict[str, Catalog
             rewrites_out.append(f"Injected {alias}.is_active = TRUE")
 
 
-def _rewrite_left_joins(parsed: exp.Expression, rewrites_out: list[str]) -> None:
-    """Rewrites LEFT JOIN -> INNER JOIN when right-side columns are selected and no IS NULL check exists."""
+def _rewrite_left_joins(
+    parsed: exp.Expression,
+    catalog_tables: dict[str, CatalogTable],
+    rewrites_out: list[str],
+) -> None:
+    """Rewrites LEFT JOIN -> INNER JOIN on non-lookup tables when right-side columns are selected and no IS NULL check exists."""
     for sel in parsed.find_all(exp.Select):
         where_node = sel.args.get("where")
         is_null_aliases: set[str] = set()
@@ -276,10 +306,140 @@ def _rewrite_left_joins(parsed: exp.Expression, rewrites_out: list[str]) -> None
         selected_aliases = {c.table.lower() for e_item in sel.expressions for c in e_item.find_all(exp.Column) if c.table}
         for j in sel.args.get("joins") or []:
             if (j.side or "").upper() == "LEFT" and isinstance(j.this, exp.Table):
+                tname = j.this.name.lower()
+                ct = catalog_tables.get(tname)
+                if ct and ct.kind in ("lookup", "master"):
+                    # Keep LEFT JOIN on optional FK lookup/master tables so rows with NULL FKs are preserved
+                    continue
                 al = (j.this.alias or j.this.name).lower()
                 if al in selected_aliases and al not in is_null_aliases:
                     j.set("side", None)
                     rewrites_out.append(f"Rewrote LEFT JOIN on {j.this.name} to INNER JOIN")
+
+
+def _validate_semantic_sql(
+    parsed: exp.Expression,
+    catalog_tables: dict[str, CatalogTable],
+    alias_to_table: dict[str, str],
+    catalog_fks: list[CatalogFK] | None = None,
+) -> None:
+    """Fix 7: Reject bad joins (view->master, ILIKE in ON, metadata-only ON), raw FK ID projections, and invalid category literals."""
+    metadata_cols = {"hospital_id", "clinic_id", "created_by", "updated_by", "deleted_by", "physician_id", "user_id"}
+    for sel in parsed.find_all(exp.Select):
+        tbl_nodes = _direct_select_tables(sel)
+        local_aliases = dict(alias_to_table)
+        for tn, _ in tbl_nodes:
+            local_aliases[(tn.alias or tn.name).lower()] = tn.name.lower()
+        has_view = any(
+            catalog_tables.get(tn.name.lower()) and catalog_tables[tn.name.lower()].kind == "view"
+            for tn, _ in tbl_nodes
+        )
+
+        for _, join_node in tbl_nodes:
+            if not join_node:
+                continue
+            j_tbl = join_node.this.name.lower()
+            j_ct = catalog_tables.get(j_tbl)
+            on_expr = join_node.args.get("on")
+            if not on_expr:
+                continue
+
+            # 7b. Reject ILIKE/LIKE in JOIN ON clause
+            if list(on_expr.find_all(exp.ILike, exp.Like)):
+                raise SQLGuardError(
+                    f"Do not use ILIKE/LIKE in JOIN ON for '{j_tbl}'; move text filters to WHERE."
+                )
+
+            # 7a. Reject view joined to a master/lookup table (views already expose resolved names)
+            if has_view and j_ct and j_ct.kind in ("lookup", "master"):
+                raise SQLGuardError(
+                    f"Do not join unified view to lookup/master table '{j_tbl}'; filter the view's pre-joined columns directly."
+                )
+
+            # 7c. Reject joins whose ON clause only uses metadata FKs (e.g. hospital_id/clinic_id)
+            on_cols = [c.name.lower() for c in on_expr.find_all(exp.Column)]
+            if on_cols and all(c in metadata_cols or c == "id" for c in on_cols) and any(c in metadata_cols for c in on_cols):
+                raise SQLGuardError(
+                    f"Invalid join on '{j_tbl}' using only metadata FK ({', '.join(on_cols)}); join on patient_id or clinical FKs."
+                )
+
+    # 7d. Check string literals in WHERE against allowed_values when available
+    for sel in parsed.find_all(exp.Select):
+        where_node = sel.args.get("where")
+        if not where_node:
+            continue
+        for node in where_node.find_all(exp.EQ, exp.ILike, exp.Like):
+            left, right = node.this, node.expression
+            if not (isinstance(left, exp.Column) and isinstance(right, exp.Literal) and right.is_string):
+                continue
+            raw_lit = right.this
+            if raw_lit.startswith("<") and raw_lit.endswith(">"):
+                continue
+            tref = (left.table or "").lower()
+            tname = alias_to_table.get(tref) if tref else None
+            if not tname and len(alias_to_table) == 1:
+                tname = next(iter(alias_to_table.values()))
+            ct = catalog_tables.get(tname or "")
+            if not ct:
+                continue
+            col_meta = next((c for c in ct.columns if c.column_name.lower() == left.name.lower()), None)
+            if not col_meta or not col_meta.allowed_values:
+                continue
+            probe = raw_lit.strip("%_ ").lower()
+            if not probe:
+                continue
+            allowed_low = [str(v).lower() for v in col_meta.allowed_values]
+            if isinstance(node, exp.EQ):
+                ok = probe in allowed_low
+            else:
+                ok = any(probe in av for av in allowed_low)
+            if not ok:
+                raise SQLGuardError(
+                    f"Value '{raw_lit}' does not match any indexed value in {ct.table_name}.{col_meta.column_name}. "
+                    f"Valid values include: {col_meta.allowed_values[:15]}"
+                )
+
+    # 7e. Reject bare *_id FK columns in SELECT when catalog_fks maps them to a lookup/master table
+    if catalog_fks:
+        fk_lookup_map: dict[tuple[str, str], str] = {}
+        for fk in catalog_fks:
+            dst = fk.dst_table.split(".")[-1].lower()
+            dst_ct = catalog_tables.get(dst)
+            if dst_ct and dst_ct.kind in ("lookup", "master"):
+                fk_lookup_map[(fk.src_table.split(".")[-1].lower(), fk.src_column.lower())] = dst
+
+        skip_ids = metadata_cols | {"id", "patient_id", "visit_id"}
+        for sel in parsed.find_all(exp.Select):
+            local_aliases = dict(alias_to_table)
+            for tn, _ in _direct_select_tables(sel):
+                local_aliases[(tn.alias or tn.name).lower()] = tn.name.lower()
+            for expr_item in sel.expressions:
+                col_node = expr_item.this if isinstance(expr_item, exp.Alias) else expr_item
+                if not isinstance(col_node, exp.Column):
+                    continue
+                cl = col_node.name.lower()
+                if cl in skip_ids:
+                    continue
+                tref = (col_node.table or "").lower()
+                src_tbl = local_aliases.get(tref) if tref else (next(iter(local_aliases.values())) if len(local_aliases) == 1 else None)
+                if not src_tbl:
+                    continue
+                dst_tbl = fk_lookup_map.get((src_tbl, cl))
+                if not dst_tbl:
+                    continue
+                src_ct = catalog_tables.get(src_tbl)
+                col_meta = next((c for c in src_ct.columns if c.column_name.lower() == cl), None) if src_ct else None
+                stem = cl[:-3] if cl.endswith("_id") else cl
+                if col_meta and col_meta.is_array:
+                    raise SQLGuardError(
+                        f"Do not select raw FK array column '{src_tbl}.{cl}' — instead use LEFT JOIN LATERAL "
+                        f"(SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS {stem} FROM {dst_tbl} x "
+                        f"WHERE x.id = ANY({tref or src_tbl}.{cl}) AND x.is_active = TRUE) ON TRUE."
+                    )
+                raise SQLGuardError(
+                    f"Do not select raw FK column '{src_tbl}.{cl}' — instead LEFT JOIN {dst_tbl} "
+                    f"ON {tref or src_tbl}.{cl} = {dst_tbl}.id AND {dst_tbl}.is_active = TRUE and select {dst_tbl}.name AS {stem}."
+                )
 
 
 def validate_and_rewrite_sql(
@@ -299,6 +459,7 @@ def validate_and_rewrite_sql(
     view_sources: dict[str, set[str]] | None = None,
     catalog_fks: list[CatalogFK] | None = None,
     record_scope: str | None = None,
+    standalone_question: str = "",
     rewrites_out: list[str] | None = None,
 ) -> str:
     raw = (sql or "").strip()
@@ -362,12 +523,36 @@ def validate_and_rewrite_sql(
     check_role_table_access(role, tables_used, security_tables=security_tables)
     rw = rewrites_out if rewrites_out is not None else []
 
-    # View-lineage rule (B5): redirect covered base tables only via chatbot.catalog_view_sources lineage
-    if not clinic_or_scope_explicit and catalog_tables and base_to_views:
+    # View-lineage rule (B5 / Fix 4): redirect covered base tables regardless of explicit clinic scope,
+    # unless the query needs a column of the base table that no covering view exposes (or patient_master is joined from an uncovered table).
+    if catalog_tables and base_to_views:
+        non_covered_tables = [t for t in tables_used if t not in base_to_views]
         for tname in tables_used:
-            if tname in base_to_views and base_to_views[tname]:
-                view_name = base_to_views[tname][0]
-                raise SQLGuardError(f"use {view_name} instead of {tname}")
+            if tname not in base_to_views or not base_to_views[tname]:
+                continue
+            if catalog_tables.get(tname) and catalog_tables[tname].kind == "patient_root" and non_covered_tables:
+                continue
+            referenced_cols = {
+                col.name.lower()
+                for col in parsed.find_all(exp.Column)
+                if (not col.table or alias_to_table.get(col.table.lower()) == tname)
+                and col.name.lower() not in {"id", "patient_id", "clinic_id", "is_active", "created_on", "updated_on"}
+            }
+            covering = None
+            for vname in base_to_views[tname]:
+                v_ct = catalog_tables.get(vname)
+                if not v_ct:
+                    continue
+                v_cols = {c.column_name.lower() for c in v_ct.columns}
+                if referenced_cols.issubset(v_cols):
+                    covering = vname
+                    break
+            if covering:
+                raise SQLGuardError(
+                    f"Use unified view '{covering}' instead of base table '{tname}' "
+                    f"(filter clinic_name = 'DWC'/'RAC' on '{covering}' when clinic-specific; "
+                    f"use raw '{tname}' only when querying a field not exposed by '{covering}')."
+                )
 
     # Validate columns & block denylist
     if catalog_tables:
@@ -397,16 +582,20 @@ def validate_and_rewrite_sql(
                 if cname not in select_aliases and all_valid_cols and cname not in all_valid_cols:
                     raise SQLGuardError(f"Column '{cname}' does not exist on any referenced table.")
 
+    # Fix 7: Semantic guard before execution
+    if catalog_tables:
+        _validate_semantic_sql(parsed, catalog_tables, alias_to_table, catalog_fks=catalog_fks)
+
     # Enforce clinic scope across EVERY SELECT (top-level, UNION/INTERSECT/EXCEPT, CTE, subqueries)
     # and run fail-closed verification pass.
     if allowed_clinic_ids:
-        clinic_ref_cols = _clinic_ref_columns(catalog_tables, catalog_fks=catalog_fks)
+        clinic_ref_cols = _clinic_ref_columns(catalog_tables, catalog_fks=catalog_fks, fail_on_ambiguous=True)
         _enforce_clinic_scope(parsed, allowed_clinic_ids, catalog_tables, clinic_ref_cols)
         _verify_clinic_scope(parsed, allowed_clinic_ids, clinic_ref_cols, view_sources=view_sources)
 
-    # B1.2: Rewrite unnecessary LEFT JOINs when include_missing is False
-    if not include_missing:
-        _rewrite_left_joins(parsed, rw)
+    # B1.2 / Fix 6: Rewrite LEFT JOINs -> INNER JOIN only when question explicitly asks for matching/with-record data
+    if not include_missing and (not standalone_question or _EXPLICIT_WITH_RECORD_RE.search(standalone_question)):
+        _rewrite_left_joins(parsed, catalog_tables, rw)
 
     # B2.2: Enforce is_active = TRUE across SELECT, UNION, CTE, and subqueries
     if not include_inactive and catalog_tables:
@@ -466,9 +655,18 @@ def validate_and_rewrite_sql(
                 parsed.args["order"].set("expressions", valid_orders)
             else:
                 parsed.set("order", None)
-        if not parsed.args.get("limit"):
-            parsed.set("limit", exp.Limit(expression=exp.Literal.number(settings.max_rows)))
-    elif isinstance(parsed, exp.Union) and not parsed.args.get("limit"):
+
+    limit = parsed.args.get("limit")
+    if limit is None:
         parsed.set("limit", exp.Limit(expression=exp.Literal.number(settings.max_rows)))
+    elif isinstance(limit, exp.Limit):
+        value = limit.expression
+        if not isinstance(value, exp.Literal) or not value.is_int or int(value.this) < 0:
+            raise SQLGuardError("LIMIT must be a non-negative integer.")
+        if int(value.this) > settings.max_rows:
+            limit.set("expression", exp.Literal.number(settings.max_rows))
+            rw.append("Capped result size at the configured row limit.")
+    else:
+        raise SQLGuardError("Use LIMIT with a non-negative integer.")
 
     return parsed.sql(dialect="postgres")

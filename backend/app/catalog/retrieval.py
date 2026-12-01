@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from app.catalog.joins import resolve_joins_from_fks
+from app.catalog.joins import METADATA_FK_COLUMNS, select_join_context
 from app.catalog.models import (
     CatalogColumn,
     CatalogExample,
@@ -131,7 +131,7 @@ async def _ensure_cache_loaded() -> _CatalogCache:
         t_rows = await conn.fetch(
             """
             SELECT table_name, schema_name, domain, kind, description, description_source,
-                   reviewed, business_rules, display_columns, is_active_col, twin_group, embedding
+                   reviewed, business_rules, display_columns, is_active_col, twin_group, row_count, embedding
             FROM chatbot.catalog_tables;
             """
         )
@@ -210,6 +210,7 @@ async def _ensure_cache_loaded() -> _CatalogCache:
             display_columns=list(tr["display_columns"] or []),
             is_active_col=bool(tr["is_active_col"]),
             twin_group=tr["twin_group"],
+            row_count=tr["row_count"],
             columns=cols_by_tbl.get(tname, []),
         )
         tables[tname] = ct
@@ -284,8 +285,8 @@ async def _ensure_cache_loaded() -> _CatalogCache:
     for vr in vs_rows:
         vn = vr["view_name"].lower()
         bt = vr["base_table"].lower()
-        # Only clinical fact tables (kind == 'table') are considered covered by a view
-        if bt in tables and tables[bt].kind == "table":
+        # Clinical fact tables & patient_root covered by unified views (Fix 4)
+        if bt in tables and tables[bt].kind in ("table", "patient_root"):
             view_sources.setdefault(vn, set()).add(bt)
             base_to_views.setdefault(bt, [])
             if vn not in base_to_views[bt]:
@@ -533,6 +534,20 @@ async def retrieve_schema(
                 rrf_scores[tname] *= 0.25
                 evidence.setdefault(tname, []).append(f"schema_penalty:{sc}")
 
+    # 5d. Data-aware down-weighting for empty tables (row_count == 0) unless explicitly named (Fix 1)
+    for tname in list(rrf_scores.keys()):
+        ct = cache.tables.get(tname)
+        if ct and ct.row_count == 0:
+            t_parts = [p for p in tname.lower().split("_") if p not in ("dwc", "rac", "public")]
+            explicitly_named = (
+                (tname.lower() in q_clean)
+                or (tname.replace("_", " ").lower() in q_clean)
+                or (len(t_parts) >= 2 and all(p in q_words for p in t_parts))
+            )
+            if not explicitly_named:
+                rrf_scores[tname] *= 0.20
+                evidence.setdefault(tname, []).append("empty_table_penalty")
+
     # Check confidence before expansion
     top_score = max(rrf_scores.values()) if rrf_scores else 0.0
     if not rrf_scores or top_score < 0.02:
@@ -577,62 +592,41 @@ async def retrieve_schema(
     if not selected_names:
         selected_names = [t for t, _ in ranked_tables[:limit]]
 
-    # 7. FK graph expansion (bridge + master lookup tables)
-    expanded, join_instructions, join_sql_clauses = resolve_joins_from_fks(
-        selected_names, cache.fks, patient_root=cache.patient_root
+    # Keep graph expansion inside the same scope as the ranked candidates.
+    eligible = {
+        name for name, table in cache.tables.items()
+        if table.kind != "security" and (allowed_scope is None or name in allowed_scope)
+    }
+    view_names = {name for name, table in cache.tables.items() if table.kind == "view"}
+    root = cache.patient_root
+    if root in eligible and any(
+        fk.src_table in selected_names and fk.dst_table == root for fk in cache.fks
+    ):
+        selected_names = [root, *selected_names]
+
+    top_facts = {
+        name for name in selected_names[:6]
+        if cache.tables[name].kind == "table" and name not in cache.base_to_views
+    }
+    # Reserve some room for labels of the highest-ranked fact tables.
+    master_cap = min(4 if limit <= 10 else 8, max(0, limit - 2))
+    masters = list(dict.fromkeys(
+        fk.dst_table for fk in cache.fks
+        if fk.src_table in top_facts
+        and fk.src_column.lower() not in METADATA_FK_COLUMNS
+        and fk.dst_table in eligible
+        and cache.tables[fk.dst_table].kind in ("lookup", "master")
+        and fk.dst_table not in selected_names
+    ))[:master_cap]
+    leading = max(2, limit - len(masters))
+    final_names, join_instructions, join_sql_clauses = select_join_context(
+        selected_names[:leading] + masters + selected_names[leading:],
+        cache.fks,
+        allowed_tables=eligible,
+        patient_root=root,
+        view_names=view_names,
+        limit=limit,
     )
-    final_names: list[str] = []
-    for n in list(dict.fromkeys(selected_names + sorted(expanded))):
-        if not clinic_explicit and n in cache.base_to_views:
-            for cv in cache.base_to_views[n]:
-                if (allowed_scope is None or cv in allowed_scope) and cv not in final_names:
-                    final_names.append(cv)
-            continue
-        if n not in final_names:
-            final_names.append(n)
-    # Ensure patient_root is included within top `limit` whenever any retrieved table/view has a FK to it
-    if cache.patient_root in cache.tables and cache.patient_root not in final_names[:limit]:
-        has_pat_fk = cache.patient_root in final_names or any(
-            fk.src_table in final_names[:limit] and fk.dst_table == cache.patient_root
-            for fk in cache.fks
-        )
-        if has_pat_fk:
-            final_names = [cache.patient_root] + [n for n in final_names if n != cache.patient_root]
-    final_names = final_names[:limit]
-
-    # 7b. Replace low-scoring tail tables with FK master/lookup tables for the top clinical fact table
-    #     (keeping total retrieved tables <= limit).
-    from app.catalog.joins import METADATA_FK_COLUMNS
-    top_fact_tables = [
-        n for n in final_names[:3]
-        if n in cache.tables and cache.tables[n].kind == "table" and n not in cache.base_to_views
-    ][:1]
-    added_masters: list[str] = []
-    for ft in top_fact_tables:
-        for fk in cache.fks:
-            if fk.src_table == ft and fk.src_column.lower() not in METADATA_FK_COLUMNS:
-                dst = fk.dst_table
-                if (
-                    dst in cache.tables
-                    and cache.tables[dst].kind in ("lookup", "master")
-                    and dst not in final_names
-                    and dst not in added_masters
-                    and (allowed_scope is None or dst in allowed_scope)
-                ):
-                    added_masters.append(dst)
-                    if len(added_masters) >= 4:
-                        break
-
-    if added_masters:
-        keep_count = max(2, limit - len(added_masters))
-        core_keep = final_names[:keep_count]
-        final_names = (core_keep + added_masters)[:limit]
-        _, join_instructions, join_sql_clauses = resolve_joins_from_fks(
-            final_names, cache.fks, patient_root=cache.patient_root
-        )
-    else:
-        # Ensure patient_root is included within top `limit` whenever any retrieved table/view has a FK to it
-        pass
 
     retrieved = [
         RetrievedTable(

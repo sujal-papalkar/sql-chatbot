@@ -15,7 +15,7 @@ from app.llm.schemas import SQLQueryItem
 from app.pii.guard import PIITokenizer
 from app.sql.guard import SQLGuardError, validate_and_rewrite_sql
 from app.sql.repair import repair_sql
-from app.sql.verifier import verify_and_maybe_retry
+from app.sql.verifier import verify_result
 
 logger = logging.getLogger("sql_chatbot.sql.executor")
 
@@ -56,13 +56,16 @@ async def guard_repair_execute_verify(
     view_sources: dict[str, set[str]] | None = None,
     unresolved_terms: list[tuple[str, list[Any]]] | None = None,
     record_scope: str | None = None,
+    catalog_fks: list[Any] | None = None,
+    allow_repair: bool = True,
 ) -> ExecutedQueryResult:
     current_sql = pii.detokenize_sql(query_item.sql)
     repair_metas: list[LLMCallMeta] = []
     last_err: Exception | None = None
     eff_counts = count_target_override or query_item.counts
 
-    for attempt in range(3):  # initial + up to 2 repairs
+    max_attempts = 3 if allow_repair else 1
+    for attempt in range(max_attempts):
         rewrites: list[str] = []
         try:
             safe_sql = validate_and_rewrite_sql(
@@ -80,14 +83,17 @@ async def guard_repair_execute_verify(
                 base_to_views=base_to_views,
                 view_sources=view_sources,
                 record_scope=record_scope,
+                standalone_question=standalone_question,
+                catalog_fks=catalog_fks,
                 rewrites_out=rewrites,
             )
+            if rewrites:
+                logger.info("Guard rewrites (%s): %s | SQL: %s", rewrites, safe_sql[:220])
             cols, rows = await run_readonly_query(safe_sql)
-            verified = await verify_and_maybe_retry(
+            verified = verify_result(
                 sql=safe_sql,
                 columns=cols,
                 rows=rows,
-                candidate_tables=built_prompt.included_tables,
                 counts_mode=eff_counts,
                 catalog_tables=catalog_tables,
                 unresolved_terms=unresolved_terms,
@@ -109,9 +115,11 @@ async def guard_repair_execute_verify(
                 rewrites=rewrites,
                 repair_metas=repair_metas,
             )
+        except TimeoutError as exc:
+            raise QueryTimeout(str(exc)) from exc
         except Exception as exc:
             last_err = exc
-            if attempt < 2:
+            if attempt + 1 < max_attempts:
                 rep, meta = await repair_sql(
                     standalone_question=standalone_question,
                     failed_sql=current_sql,
@@ -123,8 +131,6 @@ async def guard_repair_execute_verify(
             else:
                 if isinstance(exc, SQLGuardError):
                     raise GuardRejected(str(exc)) from exc
-                if isinstance(exc, TimeoutError):
-                    raise QueryTimeout(str(exc)) from exc
                 raise RepairExhausted(str(exc)) from exc
 
     raise ExecutionFailed(str(last_err))

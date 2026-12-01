@@ -22,6 +22,7 @@ SELECT
     pm.blood_group,
     pm.current_patient_status,
     pm.phone_number,
+    pm.clinic_id,
     cm.clinic_name,
     msm.name AS marital_status,
     addr.city,
@@ -45,6 +46,7 @@ CREATE OR REPLACE VIEW public.v_diagnosis_all AS
 -- DWC Baseline Allopathy
 SELECT
     d.patient_id,
+    d.clinic_id,
     COALESCE(cm.clinic_name, 'DWC') AS clinic_name,
     'baseline'::text AS stage,
     'allopathy'::text AS system,
@@ -56,6 +58,13 @@ SELECT
     NULL::text AS ayurvedic_nidan_name,
     NULL::text AS avastha_name,
     NULL::text AS dosha_drushti_name,
+    NULL::text AS avayava_drushti_name,
+    NULL::text AS srotas_drushti_name,
+    NULL::text AS dhatu_drushti_name,
+    NULL::text AS upadhatu_drushti_name,
+    NULL::text AS mala_drushti_name,
+    NULL::text AS agni_vikriti_name,
+    NULL::text AS oja_vikriti_name,
     d.diagnosis_year,
     d.date_of_diagnosis AS record_date,
     d.remarks
@@ -73,6 +82,7 @@ UNION ALL
 -- DWC Visit Allopathy
 SELECT
     d.patient_id,
+    d.clinic_id,
     COALESCE(cm.clinic_name, 'DWC') AS clinic_name,
     'visit'::text AS stage,
     'allopathy'::text AS system,
@@ -84,6 +94,13 @@ SELECT
     NULL::text AS ayurvedic_nidan_name,
     NULL::text AS avastha_name,
     NULL::text AS dosha_drushti_name,
+    NULL::text AS avayava_drushti_name,
+    NULL::text AS srotas_drushti_name,
+    NULL::text AS dhatu_drushti_name,
+    NULL::text AS upadhatu_drushti_name,
+    NULL::text AS mala_drushti_name,
+    NULL::text AS agni_vikriti_name,
+    NULL::text AS oja_vikriti_name,
     d.diagnosis_year,
     d.date_of_diagnosis AS record_date,
     d.remarks
@@ -101,6 +118,7 @@ UNION ALL
 -- RAC Baseline Allopathy
 SELECT
     d.patient_id,
+    d.clinic_id,
     COALESCE(cm.clinic_name, 'RAC') AS clinic_name,
     'baseline'::text AS stage,
     'allopathy'::text AS system,
@@ -112,6 +130,13 @@ SELECT
     NULL::text AS ayurvedic_nidan_name,
     NULL::text AS avastha_name,
     NULL::text AS dosha_drushti_name,
+    NULL::text AS avayava_drushti_name,
+    NULL::text AS srotas_drushti_name,
+    NULL::text AS dhatu_drushti_name,
+    NULL::text AS upadhatu_drushti_name,
+    NULL::text AS mala_drushti_name,
+    NULL::text AS agni_vikriti_name,
+    NULL::text AS oja_vikriti_name,
     d.diagnosis_year,
     d.date_of_diagnosis AS record_date,
     d.remark AS remarks
@@ -129,6 +154,7 @@ UNION ALL
 -- RAC Visit Allopathy
 SELECT
     d.patient_id,
+    d.clinic_id,
     COALESCE(cm.clinic_name, 'RAC') AS clinic_name,
     'visit'::text AS stage,
     'allopathy'::text AS system,
@@ -140,6 +166,13 @@ SELECT
     NULL::text AS ayurvedic_nidan_name,
     NULL::text AS avastha_name,
     NULL::text AS dosha_drushti_name,
+    NULL::text AS avayava_drushti_name,
+    NULL::text AS srotas_drushti_name,
+    NULL::text AS dhatu_drushti_name,
+    NULL::text AS upadhatu_drushti_name,
+    NULL::text AS mala_drushti_name,
+    NULL::text AS agni_vikriti_name,
+    NULL::text AS oja_vikriti_name,
     d.diagnosis_year,
     d.date_of_diagnosis AS record_date,
     d.remark AS remarks
@@ -157,6 +190,7 @@ UNION ALL
 -- DWC Baseline Ayurvedic
 SELECT
     d.patient_id,
+    d.clinic_id,
     COALESCE(cm.clinic_name, 'DWC') AS clinic_name,
     'baseline'::text AS stage,
     'ayurvedic'::text AS system,
@@ -164,6 +198,13 @@ SELECT
     anm.name AS ayurvedic_nidan_name,
     avm.name AS avastha_name,
     ddm.name AS dosha_drushti_name,
+    adm.name AS avayava_drushti_name,
+    sdm.name AS srotas_drushti_name,
+    dhdm.name AS dhatu_drushti_name,
+    udm.name AS upadhatu_drushti_name,
+    mdm.name AS mala_drushti_name,
+    agm.name AS agni_vikriti_name,
+    ovm.name AS oja_vikriti_name,
     NULL::integer AS diagnosis_year,
     d.created_on::date AS record_date,
     d.remark AS remarks
@@ -172,6 +213,13 @@ LEFT JOIN public.clinic_master cm ON d.clinic_id = cm.id AND cm.is_active = TRUE
 LEFT JOIN public.ayurvedic_nidan_master anm ON d.ayurvedic_nidan_id = anm.id AND anm.is_active = TRUE
 LEFT JOIN public.avastha_master avm ON d.avastha_id = avm.id AND avm.is_active = TRUE
 LEFT JOIN public.dosha_drushti_master ddm ON d.dosh_drushti_id = ddm.id AND ddm.is_active = TRUE
+LEFT JOIN public.avayava_drushti_master adm ON d.avayava_drushti_id = adm.id AND adm.is_active = TRUE
+LEFT JOIN public.srotas_drushti_master sdm ON d.srotas_drushti_id = sdm.id AND sdm.is_active = TRUE
+LEFT JOIN public.dhatu_drushti_master dhdm ON d.dhatu_drushti_id = dhdm.id AND dhdm.is_active = TRUE
+LEFT JOIN public.upadhatu_drushti_master udm ON d.upadhatu_drushti_id = udm.id AND udm.is_active = TRUE
+LEFT JOIN public.mala_drushti_master mdm ON d.mala_drushti_id = mdm.id AND mdm.is_active = TRUE
+LEFT JOIN public.agni_vikriti_master agm ON d.agni_vikriti_id = agm.id AND agm.is_active = TRUE
+LEFT JOIN public.oja_vikriti_master ovm ON d.oja_vikriti_id = ovm.id AND ovm.is_active = TRUE
 WHERE d.is_active = TRUE
 
 UNION ALL
@@ -179,6 +227,7 @@ UNION ALL
 -- DWC Visit Ayurvedic
 SELECT
     d.patient_id,
+    d.clinic_id,
     COALESCE(cm.clinic_name, 'DWC') AS clinic_name,
     'visit'::text AS stage,
     'ayurvedic'::text AS system,
@@ -186,6 +235,13 @@ SELECT
     anm.ayurvedic_nidan_name,
     avm.avastha_name,
     ddm.dosha_drushti_name,
+    adm.avayava_drushti_name,
+    sdm.srotas_drushti_name,
+    dhdm.dhatu_drushti_name,
+    udm.upadhatu_drushti_name,
+    mdm.mala_drushti_name,
+    agm.agni_vikriti_name,
+    ovm.oja_vikriti_name,
     NULL::integer AS diagnosis_year,
     d.created_on::date AS record_date,
     d.remark AS remarks
@@ -203,6 +259,34 @@ LEFT JOIN LATERAL (
     SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS dosha_drushti_name
     FROM public.dosha_drushti_master x WHERE x.id = ANY(d.dosha_drushti_id) AND x.is_active = TRUE
 ) ddm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS avayava_drushti_name
+    FROM public.avayava_drushti_master x WHERE x.id = ANY(d.avayava_drushti_id) AND x.is_active = TRUE
+) adm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS srotas_drushti_name
+    FROM public.srotas_drushti_master x WHERE x.id = ANY(d.srotas_drushti_id) AND x.is_active = TRUE
+) sdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS dhatu_drushti_name
+    FROM public.dhatu_drushti_master x WHERE x.id = ANY(d.dhatu_drushti_id) AND x.is_active = TRUE
+) dhdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS upadhatu_drushti_name
+    FROM public.upadhatu_drushti_master x WHERE x.id = ANY(d.upadhatu_drushti_id) AND x.is_active = TRUE
+) udm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS mala_drushti_name
+    FROM public.mala_drushti_master x WHERE x.id = ANY(d.mala_drushti_id) AND x.is_active = TRUE
+) mdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS agni_vikriti_name
+    FROM public.agni_vikriti_master x WHERE x.id = ANY(d.agni_vikriti_id) AND x.is_active = TRUE
+) agm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS oja_vikriti_name
+    FROM public.oja_vikriti_master x WHERE x.id = ANY(d.oja_vikriti_id) AND x.is_active = TRUE
+) ovm ON TRUE
 WHERE d.is_active = TRUE
 
 UNION ALL
@@ -210,6 +294,7 @@ UNION ALL
 -- RAC Baseline Ayurvedic
 SELECT
     d.patient_id,
+    d.clinic_id,
     COALESCE(cm.clinic_name, 'RAC') AS clinic_name,
     'baseline'::text AS stage,
     'ayurvedic'::text AS system,
@@ -217,6 +302,13 @@ SELECT
     anm.ayurvedic_nidan_name,
     avm.avastha_name,
     ddm.dosha_drushti_name,
+    adm.avayava_drushti_name,
+    sdm.srotas_drushti_name,
+    dhdm.dhatu_drushti_name,
+    udm.upadhatu_drushti_name,
+    mdm.mala_drushti_name,
+    agm.agni_vikriti_name,
+    ovm.oja_vikriti_name,
     NULL::integer AS diagnosis_year,
     d.created_on::date AS record_date,
     d.remark AS remarks
@@ -234,6 +326,34 @@ LEFT JOIN LATERAL (
     SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS dosha_drushti_name
     FROM public.dosha_drushti_master x WHERE x.id = ANY(d.dosha_drushti_id) AND x.is_active = TRUE
 ) ddm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS avayava_drushti_name
+    FROM public.avayava_drushti_master x WHERE x.id = ANY(d.avayava_drushti_id) AND x.is_active = TRUE
+) adm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS srotas_drushti_name
+    FROM public.srotas_drushti_master x WHERE x.id = ANY(d.srotas_drushti_id) AND x.is_active = TRUE
+) sdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS dhatu_drushti_name
+    FROM public.dhatu_drushti_master x WHERE x.id = ANY(d.dhatu_drushti_id) AND x.is_active = TRUE
+) dhdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS upadhatu_drushti_name
+    FROM public.upadhatu_drushti_master x WHERE x.id = ANY(d.upadhatu_drushti_id) AND x.is_active = TRUE
+) udm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS mala_drushti_name
+    FROM public.mala_drushti_master x WHERE x.id = ANY(d.mala_drushti_id) AND x.is_active = TRUE
+) mdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS agni_vikriti_name
+    FROM public.agni_vikriti_master x WHERE x.id = ANY(d.agni_vikriti_id) AND x.is_active = TRUE
+) agm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS oja_vikriti_name
+    FROM public.oja_vikriti_master x WHERE x.id = ANY(d.oja_vikriti_id) AND x.is_active = TRUE
+) ovm ON TRUE
 WHERE d.is_active = TRUE
 
 UNION ALL
@@ -241,6 +361,7 @@ UNION ALL
 -- RAC Visit Ayurvedic
 SELECT
     d.patient_id,
+    d.clinic_id,
     COALESCE(cm.clinic_name, 'RAC') AS clinic_name,
     'visit'::text AS stage,
     'ayurvedic'::text AS system,
@@ -248,6 +369,13 @@ SELECT
     anm.ayurvedic_nidan_name,
     avm.avastha_name,
     ddm.dosha_drushti_name,
+    adm.avayava_drushti_name,
+    sdm.srotas_drushti_name,
+    dhdm.dhatu_drushti_name,
+    udm.upadhatu_drushti_name,
+    mdm.mala_drushti_name,
+    agm.agni_vikriti_name,
+    ovm.oja_vikriti_name,
     NULL::integer AS diagnosis_year,
     d.created_on::date AS record_date,
     d.remark AS remarks
@@ -265,12 +393,41 @@ LEFT JOIN LATERAL (
     SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS dosha_drushti_name
     FROM public.dosha_drushti_master x WHERE x.id = ANY(d.dosha_drushti_id) AND x.is_active = TRUE
 ) ddm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS avayava_drushti_name
+    FROM public.avayava_drushti_master x WHERE x.id = ANY(d.avayava_drushti_id) AND x.is_active = TRUE
+) adm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS srotas_drushti_name
+    FROM public.srotas_drushti_master x WHERE x.id = ANY(d.srotas_drushti_id) AND x.is_active = TRUE
+) sdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS dhatu_drushti_name
+    FROM public.dhatu_drushti_master x WHERE x.id = ANY(d.dhatu_drushti_id) AND x.is_active = TRUE
+) dhdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS upadhatu_drushti_name
+    FROM public.upadhatu_drushti_master x WHERE x.id = ANY(d.upadhatu_drushti_id) AND x.is_active = TRUE
+) udm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS mala_drushti_name
+    FROM public.mala_drushti_master x WHERE x.id = ANY(d.mala_drushti_id) AND x.is_active = TRUE
+) mdm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS agni_vikriti_name
+    FROM public.agni_vikriti_master x WHERE x.id = ANY(d.agni_vikriti_id) AND x.is_active = TRUE
+) agm ON TRUE
+LEFT JOIN LATERAL (
+    SELECT STRING_AGG(DISTINCT x.name, ', ' ORDER BY x.name) AS oja_vikriti_name
+    FROM public.oja_vikriti_master x WHERE x.id = ANY(d.oja_vikriti_id) AND x.is_active = TRUE
+) ovm ON TRUE
 WHERE d.is_active = TRUE;
 
 -- 3. Comorbidities across DWC & RAC, Baseline & Visit
 CREATE OR REPLACE VIEW public.v_comorbidity_all AS
 SELECT
     c.patient_id,
+    c.clinic_id,
     COALESCE(cl.clinic_name, 'DWC') AS clinic_name,
     'baseline'::text AS stage,
     cm.name AS comorbidity_name,
@@ -289,6 +446,7 @@ UNION ALL
 
 SELECT
     c.patient_id,
+    c.clinic_id,
     COALESCE(cl.clinic_name, 'DWC') AS clinic_name,
     'visit'::text AS stage,
     cm.name AS comorbidity_name,
@@ -307,6 +465,7 @@ UNION ALL
 
 SELECT
     c.patient_id,
+    c.clinic_id,
     COALESCE(cl.clinic_name, 'RAC') AS clinic_name,
     'baseline'::text AS stage,
     cm.name AS comorbidity_name,
@@ -325,6 +484,7 @@ UNION ALL
 
 SELECT
     c.patient_id,
+    c.clinic_id,
     COALESCE(cl.clinic_name, 'RAC') AS clinic_name,
     'visit'::text AS stage,
     cm.name AS comorbidity_name,
@@ -343,6 +503,7 @@ WHERE c.is_active = TRUE;
 CREATE OR REPLACE VIEW public.v_medication_all AS
 SELECT
     med.patient_id,
+    med.clinic_id,
     COALESCE(cl.clinic_name, 'DWC') AS clinic_name,
     med.pathy_type,
     mgm.name AS generic_name,
@@ -374,37 +535,24 @@ WHERE med.is_active = TRUE;
 -- 5. Visits across DWC & RAC
 CREATE OR REPLACE VIEW public.v_visit_all AS
 SELECT
-    dvh.patient_id,
-    COALESCE(cl.clinic_name, 'DWC') AS clinic_name,
-    dvh.visit_id,
-    NULL::integer AS visit_no,
-    dvh.created_on::date AS visit_date,
-    'DWC Follow-Up'::text AS visit_type,
-    vmm.name AS mode_of_consultation
-FROM dwc.dwc_visit_header dvh
-LEFT JOIN public.clinic_master cl ON dvh.clinic_id = cl.id AND cl.is_active = TRUE
-LEFT JOIN public.visit_mode_master vmm ON dvh.consultation_mode_id = vmm.id AND vmm.is_active = TRUE
-WHERE dvh.is_active = TRUE
-
-UNION ALL
-
-SELECT
-    rvm.patient_id,
-    COALESCE(cl.clinic_name, 'RAC') AS clinic_name,
-    rvm.id AS visit_id,
-    rvm.visit_no,
-    rvm.visit_date,
-    rvm.visit_type,
-    vmm.name AS mode_of_consultation
-FROM rac.rac_visit_master rvm
-LEFT JOIN public.clinic_master cl ON rvm.clinic_id = cl.id AND cl.is_active = TRUE
-LEFT JOIN public.visit_mode_master vmm ON rvm.mode_of_consultation_id = vmm.id AND vmm.is_active = TRUE
-WHERE rvm.is_active = TRUE;
+    v.patient_id,
+    v.clinic_id,
+    c.clinic_name::varchar AS clinic_name,
+    v.id AS visit_id,
+    v.visit_no,
+    v.visit_date,
+    v.visit_type::text AS visit_type,
+    m.name AS mode_of_consultation
+FROM rac.rac_visit_master v
+LEFT JOIN public.clinic_master c ON c.id = v.clinic_id
+LEFT JOIN public.visit_mode_master m ON m.id = v.mode_of_consultation_id
+WHERE v.is_active = TRUE;
 
 -- 6. Latest Visit per Patient across both clinics
 CREATE OR REPLACE VIEW public.v_latest_visit AS
 SELECT DISTINCT ON (v.patient_id)
     v.patient_id,
+    v.clinic_id,
     v.clinic_name,
     v.visit_id,
     v.visit_no,
@@ -418,6 +566,7 @@ ORDER BY v.patient_id, v.visit_date DESC NULLS LAST, v.visit_id DESC;
 CREATE OR REPLACE VIEW public.v_chemo_radiation_all AS
 SELECT
     c.patient_id,
+    c.clinic_id,
     COALESCE(cm.clinic_name, 'DWC') AS clinic_name,
     'baseline'::text AS stage,
     crm.name AS chemo_radiation_type,
@@ -445,6 +594,7 @@ UNION ALL
 
 SELECT
     c.patient_id,
+    c.clinic_id,
     COALESCE(cm.clinic_name, 'DWC') AS clinic_name,
     'visit'::text AS stage,
     crm.name AS chemo_radiation_type,
@@ -471,6 +621,7 @@ UNION ALL
 
 SELECT
     c.patient_id,
+    c.clinic_id,
     COALESCE(cm.clinic_name, 'RAC') AS clinic_name,
     'baseline'::text AS stage,
     crm.name AS chemo_radiation_type,
@@ -497,6 +648,7 @@ UNION ALL
 
 SELECT
     c.patient_id,
+    c.clinic_id,
     COALESCE(cm.clinic_name, 'RAC') AS clinic_name,
     'visit'::text AS stage,
     crm.name AS chemo_radiation_type,

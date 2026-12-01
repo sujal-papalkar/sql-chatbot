@@ -5,6 +5,7 @@
 DO $$
 DECLARE
     has_vector BOOLEAN;
+    tbl TEXT;
 BEGIN
     SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector') INTO has_vector;
     IF NOT has_vector THEN
@@ -14,23 +15,22 @@ BEGIN
 
     EXECUTE 'CREATE EXTENSION IF NOT EXISTS vector';
 
-    IF EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'chatbot' AND table_name = 'catalog_tables'
-          AND column_name = 'embedding' AND udt_name <> 'vector'
-    ) THEN
-        EXECUTE 'ALTER TABLE chatbot.catalog_tables ALTER COLUMN embedding TYPE vector(1536) USING embedding::vector(1536)';
-    END IF;
-
-    IF EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'chatbot' AND table_name = 'catalog_examples'
-          AND column_name = 'embedding' AND udt_name <> 'vector'
-    ) THEN
-        EXECUTE 'ALTER TABLE chatbot.catalog_examples ALTER COLUMN embedding TYPE vector(1536) USING embedding::vector(1536)';
-    END IF;
+    FOREACH tbl IN ARRAY ARRAY['catalog_tables', 'catalog_columns', 'catalog_values', 'catalog_examples'] LOOP
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'chatbot' AND table_name = tbl
+              AND column_name = 'embedding' AND udt_name <> 'vector'
+        ) THEN
+            EXECUTE format(
+                'ALTER TABLE chatbot.%I ALTER COLUMN embedding TYPE vector(1536) USING embedding::vector(1536)',
+                tbl
+            );
+        END IF;
+    END LOOP;
 
     EXECUTE 'CREATE INDEX IF NOT EXISTS idx_catalog_tables_emb_hnsw ON chatbot.catalog_tables USING hnsw (embedding vector_cosine_ops)';
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_catalog_columns_emb_hnsw ON chatbot.catalog_columns USING hnsw (embedding vector_cosine_ops)';
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_catalog_values_emb_hnsw ON chatbot.catalog_values USING hnsw (embedding vector_cosine_ops)';
     EXECUTE 'CREATE INDEX IF NOT EXISTS idx_catalog_examples_emb_hnsw ON chatbot.catalog_examples USING hnsw (embedding vector_cosine_ops)';
 END
 $$;

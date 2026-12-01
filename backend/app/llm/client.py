@@ -57,6 +57,7 @@ class LLMClient:
                 api_key=settings.openai_api_key,
                 base_url=settings.openai_base_url or None,
                 timeout=settings.llm_timeout_seconds,
+                max_retries=0,
             )
             self._clients_by_loop[loop_id] = client
         return client

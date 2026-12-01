@@ -19,12 +19,14 @@ class SpanItem(BaseModel):
     normalized: str
     kind: Literal["entity_value", "schema_term", "filler"]
     value_type_hint: str | None = None
+    match_scope: Literal["value", "group"] = "value"
 
 
 class IntentResult(BaseModel):
     intent: Literal["data_query", "follow_up", "export", "clarification_answer", "meta", "out_of_scope"]
     standalone_question: str
     normalized_question: str = ""
+    clarification_answer: str | None = None
     language: str = "en"
     spans: list[SpanItem] = Field(default_factory=list)
     carried_filters: CarriedFilters = Field(default_factory=CarriedFilters)
@@ -53,6 +55,9 @@ class SQLQueryItem(BaseModel):
 class SQLGenerationResult(BaseModel):
     status: Literal["ok", "needs_clarification", "out_of_scope"]
     clarification_question: str = ""
+    clarification_field: str = ""
+    clarification_options: list[str] = Field(default_factory=list)
+    coverage_explanation: str = ""
     queries: list[SQLQueryItem] = Field(default_factory=list)
 
 

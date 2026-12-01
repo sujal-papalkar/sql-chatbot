@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     preview_rows: int = 101
     export_max_rows: int = 10000
     query_timeout_seconds: int = 8
+    chat_timeout_seconds: float = 40.0
     explain_max_cost: float = 50000.0
     rate_limit_per_minute: int = 30
     allowed_tables_file: str = _DEFAULT_ALLOWED_TABLES

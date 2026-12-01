@@ -5,7 +5,7 @@ then LLM call #1 with structured output when needed.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.conversation.export_intent import detect_export_intent
@@ -14,7 +14,31 @@ from app.conversation.noise import NoiseReport, analyze_noise
 from app.core.config import settings
 from app.llm.client import LLMCallMeta, llm_client
 from app.llm.prompts import INTENT_SYSTEM_PROMPT
-from app.llm.schemas import CarriedFilters, IntentResult
+from app.llm.schemas import CarriedFilters, IntentResult, SQLGenerationResult
+
+
+def make_query_clarification(
+    result: SQLGenerationResult,
+    question: str,
+    answers: dict[str, str],
+    *,
+    has_group_scope: bool = False,
+) -> PendingAction | None:
+    field = result.clarification_field.strip().lower()
+    prompt = result.clarification_question.strip()
+    if result.status != "needs_clarification" or not field or not prompt or field in answers or has_group_scope:
+        return None
+    options = dict.fromkeys(option.strip() for option in result.clarification_options)
+    return PendingAction(
+        type="clarify_query",
+        question_ref=question,
+        clarification_field=field,
+        clarification_question=prompt,
+        clarification_answers=answers,
+        options=[PendingOption(label=choice, value=choice) for choice in options if choice],
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+    )
+
 
 _ORDINAL_MAP = {
     "1": 0, "1st": 0, "first": 0, "one": 0,
@@ -176,11 +200,18 @@ async def classify_intent(
             snippet = f"{snippet} [standalone: {t.standalone_question}]"
         turn_lines.append(f"{role_lbl}: {snippet}")
 
+    pending = state.pending_action
+    clarification_context = ""
+    if pending and pending.type == "clarify_query" and pending.expires_at > datetime.now(timezone.utc):
+        clarification_context = "\nActive Query Clarification: " + pending.model_dump_json(
+            include={"question_ref", "clarification_question", "clarification_field", "options", "clarification_answers"},
+        )
+
     user_prompt = (
         f"Recent Conversation:\n" + ("\n".join(turn_lines) if turn_lines else "(none)") + "\n\n"
         f"Current Active Filters: {state.carried_filters.model_dump_json()}\n"
         f"Noise Analysis: score={noise_rep.noise_score}, near_known={noise_rep.near_known_tokens}, unknown={noise_rep.unknown_tokens}, transliteration={noise_rep.is_transliteration}\n"
-        f"Latest User Message: {safe_message}"
+        f"{clarification_context}\nLatest User Message: {safe_message}"
     )
 
     result, meta = await llm_client.parse_structured(
@@ -194,21 +225,7 @@ async def classify_intent(
     if not result.normalized_question:
         result.normalized_question = result.standalone_question
 
-    # 4.4 Deterministic follow-up & filter pruning after LLM call
-    msg_no_pii = re.sub(r"<[A-Z_]+_\d+>", " ", safe_message).strip()
-    msg_l = msg_no_pii.lower()
-    tokens_no_pii = re.findall(r"[a-z0-9]+", msg_l)
-    has_cue = (
-        any(w in {"only", "also", "their", "those", "them", "these"} for w in tokens_no_pii)
-        or bool(re.search(r"\b(same\s+for|what\s+about)\b", msg_l))
-        or bool(re.search(r"\bin\s+[a-z0-9]+\b", msg_l))
-    )
-    pending_active = is_pending_active(state.pending_action)
-
-    if result.intent == "follow_up" and not (len(tokens_no_pii) <= 6 and (has_cue or pending_active)):
-        result.intent = "data_query"
-        result.carried_filters = CarriedFilters()
-
+    # Only standalone queries should drop filters inherited from earlier turns.
     if result.intent == "data_query":
         cf = result.carried_filters
         raw_l = safe_message.lower()

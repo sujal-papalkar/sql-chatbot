@@ -67,22 +67,25 @@ class PIIVaultStore:
                 pass
         return tok
 
-    async def save_tokenizer(self, conversation_id: uuid.UUID, tokenizer: PIITokenizer) -> None:
+    async def save_tokenizer(self, conversation_id: uuid.UUID, tokenizer: PIITokenizer, *, connection=None) -> None:
+        if connection is None:
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                await self.save_tokenizer(conversation_id, tokenizer, connection=conn)
+            return
         encrypted = self.encrypt_state(tokenizer.export_state())
         expires_at = datetime.now(timezone.utc) + timedelta(hours=self._ttl_hours)
-        pool = await get_pool()
-        async with pool.acquire() as conn:
-            await conn.execute(
-                """
-                INSERT INTO chatbot.pii_vault (conversation_id, payload, expires_at)
-                VALUES ($1, $2, $3)
-                ON CONFLICT (conversation_id)
-                DO UPDATE SET payload = EXCLUDED.payload, expires_at = EXCLUDED.expires_at;
-                """,
-                conversation_id,
-                encrypted,
-                expires_at,
-            )
+        await connection.execute(
+            """
+            INSERT INTO chatbot.pii_vault (conversation_id, payload, expires_at)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (conversation_id)
+            DO UPDATE SET payload = EXCLUDED.payload, expires_at = EXCLUDED.expires_at;
+            """,
+            conversation_id,
+            encrypted,
+            expires_at,
+        )
 
     async def delete_vault(self, conversation_id: uuid.UUID) -> None:
         pool = await get_pool()

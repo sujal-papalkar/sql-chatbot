@@ -5,6 +5,7 @@ logs a warning, and returns dropped_for_budget metadata.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 
@@ -59,11 +60,13 @@ def _format_table_block(
     rt: RetrievedTable,
     cols: list[CatalogColumn],
     include_rules: bool = True,
+    include_values: bool = True,
 ) -> str:
     t = rt.table
     fq = t.table_name if t.schema_name == "public" else f"{t.schema_name}.{t.table_name}"
     active_tag = "[active-flag: is_active]" if t.is_active_col else ("[view: active records only — do NOT add is_active]" if t.kind == "view" else "[no is_active]")
-    lines = [f"- {fq} {active_tag}: {t.description}"]
+    row_tag = " [EMPTY: 0 rows]" if t.row_count == 0 else (f" [rows: {t.row_count}]" if t.row_count is not None else "")
+    lines = [f"- {fq} {active_tag}{row_tag}: {t.description}"]
 
     col_strs = []
     for c in cols:
@@ -77,12 +80,19 @@ def _format_table_block(
         if c.is_array:
             flags.append("array")
         flag_s = f"|{'|'.join(flags)}" if flags else ""
-        vals_s = f" values={c.allowed_values[:8]}" if c.allowed_values else ""
+        if include_values and c.allowed_values:
+            shown = c.allowed_values if len(c.allowed_values) <= 30 else c.allowed_values[:8]
+            vals_s = f" values={shown}"
+        else:
+            vals_s = ""
         col_strs.append(f"{c.column_name}({c.data_type}{flag_s}{vals_s})")
     if col_strs:
         lines.append("  columns: " + ", ".join(col_strs))
     if t.display_columns:
         lines.append("  display_columns: " + ", ".join(t.display_columns))
+    fk_cols = [c.column_name for c in cols if c.is_fk and c.column_name.lower() not in ("patient_id", "clinic_id", "hospital_id", "created_by", "updated_by")]
+    if fk_cols:
+        lines.append("  fk_label_joins_required (LEFT JOIN master & select .name): " + ", ".join(fk_cols))
     if include_rules and t.business_rules:
         lines.append("  BUSINESS RULES:")
         for br in t.business_rules[:4]:
@@ -99,17 +109,59 @@ def build_schema_prompt(
     base_to_views: dict[str, list[str]] | None = None,
     clinic_or_scope_explicit: bool = False,
     record_scope: str | None = None,
+    group_terms: list[tuple[str, list[tuple[str, str, str]]]] | None = None,
 ) -> BuiltPrompt:
     budget = token_budget if token_budget is not None else settings.prompt_token_budget
     q_words = set(re.findall(r"[a-z0-9]+", question.lower()))
+    group_columns = {
+        (table, column)
+        for _, candidates in group_terms or []
+        for table, column, _ in candidates
+    }
+
+    join_columns: dict[str, set[str]] = {}
+    join_endpoints: list[tuple[str, str]] = []
+    for instruction in retrieval.join_instructions:
+        columns = re.findall(r"`([^`]+)`\.(\w+)", instruction)
+        if len(columns) == 2:
+            join_endpoints.append((columns[0][0], columns[1][0]))
+            for table, column in columns:
+                join_columns.setdefault(table, set()).add(column)
 
     sorted_tables = sorted(retrieval.tables, key=lambda r: r.score, reverse=True)
-    # B5: Hide covered base tables from the prompt when a covering view is present & no scope is explicit
-    if not clinic_or_scope_explicit and base_to_views:
+    # B5 / Fix 4: Always hide covered base tables when a covering view is present
+    # (keep patient_master only if another raw non-view table in sorted_tables needs it to join).
+    if base_to_views:
         present = {rt.table.table_name for rt in sorted_tables}
+        tbl_lookup = {rt.table.table_name: rt.table for rt in sorted_tables}
+        has_raw_table = any(
+            rt.table.kind == "table" and not any(cv in present for cv in base_to_views.get(rt.table.table_name, []))
+            for rt in sorted_tables
+        )
+
+        def _asks_unexposed_col(tbl_name: str, covering_views: list[str]) -> bool:
+            base_ct = tbl_lookup.get(tbl_name)
+            if not base_ct:
+                return False
+            exposed: set[str] = set()
+            for cv in covering_views:
+                if cv in tbl_lookup:
+                    exposed.update(c.column_name.lower() for c in tbl_lookup[cv].columns)
+            for c in base_ct.columns:
+                cl = c.column_name.lower()
+                if c.is_sensitive or cl in exposed:
+                    continue
+                col_tokens = {w for w in cl.split("_") if len(w) > 3}
+                if len(col_tokens) >= 2 and col_tokens.issubset(q_words):
+                    return True
+            return False
+
         filtered_tables = [
             rt for rt in sorted_tables
             if not any(cv in present for cv in base_to_views.get(rt.table.table_name, []))
+            or rt.table.table_name in join_columns
+            or (rt.table.kind == "patient_root" and has_raw_table)
+            or _asks_unexposed_col(rt.table.table_name, [cv for cv in base_to_views.get(rt.table.table_name, []) if cv in present])
         ]
         if filtered_tables:
             sorted_tables = filtered_tables
@@ -117,7 +169,13 @@ def build_schema_prompt(
     table_cols: dict[str, list[CatalogColumn]] = {}
     for rt in sorted_tables:
         non_sens = [c for c in rt.table.columns if not c.is_sensitive]
-        non_sens.sort(key=lambda c: _col_relevance(c, q_words), reverse=True)
+        non_sens.sort(
+            key=lambda c: (
+                (rt.table.table_name, c.column_name) in group_columns,
+                _col_relevance(c, q_words),
+            ),
+            reverse=True,
+        )
         table_cols[rt.table.table_name] = non_sens
 
     dropped: list[str] = []
@@ -125,7 +183,7 @@ def build_schema_prompt(
     include_examples = True
     include_rules = True
 
-    def _assemble(include_joins: bool = True) -> str:
+    def _assemble(include_joins: bool = True, include_values: bool = True) -> str:
         parts: list[str] = []
         if record_scope == "baseline":
             parts.append(
@@ -140,15 +198,44 @@ def build_schema_prompt(
                 "Otherwise query visit tables/views (e.g. v_visit_all, v_latest_visit, *_visit_*) only, never baseline-only tables."
             )
         active_set = {rt.table.table_name for rt in active_tables}
+        if group_terms:
+            visible_columns = {
+                (table, col.column_name)
+                for table in active_set
+                for col in table_cols[table]
+            }
+            group_context = [
+                {
+                    "concept": concept,
+                    "scope": "all_members",
+                    "related_catalog_values": [
+                        {"field": f"{table}.{column}", "value": value}
+                        for table, column, value in candidates
+                        if (table, column) in visible_columns
+                    ] if include_values else [],
+                }
+                for concept, candidates in group_terms
+            ]
+            parts.append(
+                "GROUP FILTERS (related labels are evidence, not a complete member list):\n"
+                + json.dumps(group_context, ensure_ascii=False)
+            )
         if include_joins and retrieval.join_instructions:
             kept_joins = [
                 j for j in retrieval.join_instructions
                 if sum(1 for t in active_set if f"`{t}`" in j) >= 2
             ]
             if kept_joins:
-                parts.append("EXPLICIT JOIN CONDITIONS (Use these exact foreign key relationships):\n" + "\n".join(f"• {j}" for j in kept_joins))
+                parts.append(
+                    "JOIN PLANNING: Choose the relationship that matches the question. "
+                    "If multiple relationships imply different answers and the question does not specify which, "
+                    "return status='needs_clarification'. Preserve the metric's row grain when aggregating."
+                )
+                parts.append("EXPLICIT JOIN CONDITIONS (Use these valid foreign key relationships):\n" + "\n".join(f"• {j}" for j in kept_joins))
+        if include_rules:
+            parts.append("DATA AVAILABILITY RULE: Prefer tables/views that have rows; do not query [EMPTY: 0 rows] tables unless explicitly asked.")
         for rt in active_tables:
-            parts.append(_format_table_block(rt, table_cols[rt.table.table_name], include_rules=include_rules))
+            parts.append(_format_table_block(rt, table_cols[rt.table.table_name], include_rules=include_rules, include_values=include_values))
         if include_examples and retrieval.examples:
             ex_lines = ["VERIFIED EXAMPLE QUERIES:"]
             for ex in retrieval.examples[:2]:
@@ -167,12 +254,19 @@ def build_schema_prompt(
     text = _assemble()
     tok_count = count_tokens(text)
 
-    # Phase 1 pruning: drop non-PK/FK columns from lowest-score tables
+    # Phase 1 pruning: drop non-PK/FK/non-display columns from lowest-score tables first
     while tok_count > budget and active_tables:
         pruned_col = False
         for rt in reversed(active_tables):
             cols = table_cols[rt.table.table_name]
-            removable = [i for i, c in enumerate(cols) if not c.is_pk and not c.is_fk and c.column_name != "is_active"]
+            disp_set = {dc.lower() for dc in rt.table.display_columns}
+            required = join_columns.get(rt.table.table_name, set())
+            removable = [
+                i for i, c in enumerate(cols)
+                if not c.is_pk and not c.is_fk and c.column_name not in required and c.column_name != "is_active" and c.column_name.lower() not in disp_set
+            ]
+            if not removable:
+                removable = [i for i, c in enumerate(cols) if not c.is_pk and not c.is_fk and c.column_name not in required and c.column_name != "is_active"]
             if len(cols) > 3 and removable:
                 drop_idx = removable[-1]
                 removed_c = cols.pop(drop_idx)
@@ -198,13 +292,38 @@ def build_schema_prompt(
         tok_count = count_tokens(text)
 
     while tok_count > budget and len(active_tables) > 1:
-        low_rt = active_tables.pop()
+        active_names = {rt.table.table_name for rt in active_tables}
+        neighbors = {name: set() for name in active_names}
+        for left, right in join_endpoints:
+            if left in active_names and right in active_names:
+                neighbors[left].add(right)
+                neighbors[right].add(left)
+        # Remove weak endpoints before a bridge used by the remaining tables.
+        index = min(
+            range(len(active_tables)),
+            key=lambda i: (
+                len(neighbors[active_tables[i].table.table_name]) > 1,
+                -i,
+            ),
+        )
+        low_rt = active_tables.pop(index)
         dropped.append(low_rt.table.table_name)
         text = _assemble()
         tok_count = count_tokens(text)
 
     if tok_count > budget:
         text = _assemble(include_joins=False)
+        tok_count = count_tokens(text)
+
+    # Hard ceiling fallback: drop allowed_values / remaining non-PK columns if 1 table still exceeds tight budget
+    if tok_count > budget and active_tables:
+        for rt in active_tables:
+            table_cols[rt.table.table_name] = table_cols.get(rt.table.table_name, [])[:2]
+        text = _assemble(include_joins=False, include_values=False)
+        tok_count = count_tokens(text)
+    if tok_count > budget and _ENC is not None:
+        ids = _ENC.encode(text)[:budget]
+        text = _ENC.decode(ids)
         tok_count = count_tokens(text)
 
     if dropped:
