@@ -19,6 +19,7 @@ from typing import Any, Literal
 import snowballstemmer
 
 from app.catalog.vocab import get_idf_weights
+from app.catalog.models import is_narrative_field
 from app.core.config import settings
 from app.core.db import get_pool
 from app.llm.client import llm_client
@@ -282,7 +283,21 @@ async def unified_search(
                             FROM chatbot.catalog_values
                             WHERE embedding IS NOT NULL
                             ORDER BY embedding <=> $1::vector
-                            LIMIT $2
+                            LIMIT GREATEST($2, 15)
+                        )
+                        UNION ALL
+                        (
+                            SELECT 'value'::text AS source_type,
+                                   entity_type,
+                                   value AS val,
+                                   normalized_value AS norm_val,
+                                   target_table,
+                                   target_column,
+                                   GREATEST(0.0, 1.0 - (embedding <=> $1::vector)) AS vec_sim
+                            FROM chatbot.catalog_values
+                            WHERE embedding IS NOT NULL AND target_table LIKE 'v_%'
+                            ORDER BY embedding <=> $1::vector
+                            LIMIT 8
                         )
                         UNION ALL
                         (
@@ -390,6 +405,8 @@ async def unified_search(
 
     scored: list[LinkCandidate] = []
     for r in merged.values():
+        if r["source_type"] in {"value", "learned"} and is_narrative_field(r["target_column"] or ""):
+            continue
         if allowed_scope is not None and r["source_type"] == "value":
             t_base = (r["target_table"] or "").split(".")[-1].lower()
             if t_base and t_base not in allowed_scope:
@@ -400,6 +417,9 @@ async def unified_search(
         if stem_s >= 1.0 and r["source_type"] in ("value", "learned", "synonym"):
             stem_s = 1.0
         vec_s = float(r["vec_sim"]) if not vector_disabled else 0.0
+        if r["source_type"] == "learned" and trgm_s >= 0.85:
+            stem_s = max(stem_s, trgm_s)
+            vec_s = max(vec_s, trgm_s)
 
         if not vector_disabled:
             w_sum = settings.link_weight_trgm + settings.link_weight_stem + settings.link_weight_vec
@@ -416,10 +436,9 @@ async def unified_search(
             if w_sum > 0:
                 fused = fused / w_sum
 
-        # Fix 3: Prefer unified view columns over lookup/master table columns when both match
-        t_base_l = (r["target_table"] or "").split(".")[-1].lower()
-        ct_obj = cache.tables.get(t_base_l)
-        if r["source_type"] == "value" and ct_obj and ct_obj.kind == "view":
+        target = (r["target_table"] or "").split(".")[-1].lower()
+        metadata = cache.tables.get(target)
+        if r["source_type"] == "value" and metadata and metadata.kind in {"master", "lookup"}:
             fused = min(1.0, fused + 0.05)
 
         scored.append(
@@ -504,7 +523,7 @@ async def link_spans(
         group_candidates: dict[tuple[str, str, str], LinkCandidate] = {}
 
         for ng, info_factor in ngrams[:10]:
-            cands = await unified_search(ng, limit=5, vector_status=vector_status)
+            cands = await unified_search(ng, limit=10, vector_status=vector_status)
             if not cands:
                 continue
             if group_scope:
@@ -662,6 +681,12 @@ async def link_spans(
             # Ask only when candidates span different columns/entity types and none is a prefix match
             distinct_families = {(c.target_table, c.target_column, c.entity_type) for c in deduped_opts}
             if len(distinct_families) > 1 and not any_prefix_match:
+                logger.info(
+                    "[STAGE:value_linking] status=ambiguous ask_raw=%s options=%s vector_disabled=%s",
+                    raw_phrase,
+                    [o.value for o in deduped_opts[:4]],
+                    vector_status["disabled"],
+                )
                 return LinkingOutcome(
                     status="ambiguous",
                     resolved_values=resolved_values,
@@ -695,6 +720,14 @@ async def link_spans(
                 if c.target_table and c.target_table not in schema_evidence:
                     schema_evidence.append(c.target_table)
 
+    logger.info(
+        "[STAGE:value_linking] resolved=%s schema_concepts=%s group_terms=%s unresolved=%s vector_disabled=%s",
+        [(lv.raw, f"{lv.target_table}.{lv.target_column}", lv.resolved_value) for lv in resolved_values],
+        [(sc.raw, sc.target_table) for sc in schema_concepts],
+        [gt[0] for gt in group_terms],
+        [ut[0] for ut in unresolved_terms],
+        vector_status["disabled"],
+    )
     return LinkingOutcome(
         status="resolved" if (resolved_values or schema_concepts) else "ok",
         resolved_values=resolved_values,

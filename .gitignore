@@ -1,4 +1,6 @@
 scratch/
 .env
+logs/
+backend/logs/
 *.log
 *.zip

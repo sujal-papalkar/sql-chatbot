@@ -96,3 +96,24 @@ def test_distinct_relationships_between_same_tables_are_visible():
     assert len(joins) == 2
     assert any(".billing_customer_id" in join for join in joins)
     assert all("can multiply customers rows" in join for join in joins)
+
+
+
+def test_pruning_preserves_resolved_endpoint_and_column():
+    tables, relationships = _fixture()
+    retrieval = RetrievalResult(tables=[
+        RetrievedTable(table=tables["order_items"], score=0.9),
+        RetrievedTable(table=tables["customers"], score=0.2),
+    ])
+    pruning = prune_schema_candidates(
+        original_question="Count customers by region", normalized_question="Count customers by region",
+        retrieval=retrieval, max_tables=1, fks=relationships, catalog_tables=tables,
+        required_tables=("customers",),
+    )
+    with pytest.raises(StopIteration) as completed:
+        pruning.send(None)
+    result, meta = completed.value.value
+    assert meta is None
+    assert [item.table.table_name for item in result.tables] == ["customers"]
+    built = build_schema_prompt("Count customers by region", result, required_fields={("customers", "region")})
+    assert "region" in built.schema_text

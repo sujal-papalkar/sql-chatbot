@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.conversation.models import ConversationState, PendingAction, Turn
+from app.core.auth import conversation_scope_matches
+from app.core.config import settings
 from app.core.db import get_pool
 from app.llm.schemas import CarriedFilters
 
@@ -44,35 +46,44 @@ class ConversationRepo:
         user_id: str,
         role: str,
         title: str | None = None,
+        allowed_clinic_ids: list[int] | None = None,
     ) -> ConversationState:
         pool = await get_pool()
         async with pool.acquire() as conn:
             if conversation_id is not None:
                 row = await conn.fetchrow(
                     """
-                    SELECT id, user_id, role, title, last_result_turn_id, pending_action, state
+                    SELECT id, user_id, role, title, last_result_turn_id, pending_action, state, authorized_clinic_ids
                     FROM chatbot.conversations
                     WHERE id = $1;
                     """,
                     conversation_id,
                 )
                 if row is not None:
-                    if str(row["user_id"]) != str(user_id):
-                        raise PermissionError("Conversation does not belong to the authenticated user.")
+                    if (
+                        str(row["user_id"]) != str(user_id)
+                        or str(row["role"]).lower().replace("_", "") != role.lower().replace("_", "")
+                        or not conversation_scope_matches(row["authorized_clinic_ids"], allowed_clinic_ids)
+                    ):
+                        raise PermissionError("Conversation is unavailable under this authorization scope.")
                     return await self._load_state_from_row(conn, row)
 
             new_id = conversation_id or uuid.uuid4()
-            await conn.execute(
+            inserted = await conn.fetchval(
                 """
-                INSERT INTO chatbot.conversations (id, user_id, role, title, state)
-                VALUES ($1, $2, $3, $4, '{}'::jsonb)
-                ON CONFLICT (id) DO NOTHING;
+                INSERT INTO chatbot.conversations (id, user_id, role, title, state, authorized_clinic_ids)
+                VALUES ($1, $2, $3, $4, '{}'::jsonb, $5::int[])
+                ON CONFLICT (id) DO NOTHING
+                RETURNING id;
                 """,
                 new_id,
                 str(user_id),
                 role,
                 (title or "New Conversation")[:120],
+                sorted(set(allowed_clinic_ids or [])),
             )
+            if inserted is None:
+                raise PermissionError("Conversation is unavailable under this authorization scope.")
             return ConversationState(
                 id=new_id,
                 user_id=str(user_id),
@@ -289,7 +300,10 @@ class ConversationRepo:
                 new_title,
             )
 
-    async def list_conversations(self, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
+    async def list_conversations(
+        self, user_id: str, limit: int = 30, *, role: str | None = None,
+        allowed_clinic_ids: list[int] | None = None,
+    ) -> list[dict[str, Any]]:
         pool = await get_pool()
         async with pool.acquire() as conn:
             rows = await conn.fetch(
@@ -297,24 +311,38 @@ class ConversationRepo:
                 SELECT id, title, created_at, updated_at, last_result_turn_id
                 FROM chatbot.conversations
                 WHERE user_id = $1
+                  AND ($3::text IS NULL OR (
+                    replace(lower(role), '_', '') = $3 AND (
+                      authorized_clinic_ids = $4::int[]
+                      OR (authorized_clinic_ids IS NULL AND $5::boolean)
+                    )
+                  ))
                 ORDER BY updated_at DESC
                 LIMIT $2;
                 """,
                 str(user_id),
                 limit,
+                role.lower().replace("_", "") if role is not None else None,
+                sorted(set(allowed_clinic_ids or [])),
+                not allowed_clinic_ids and settings.app_env.lower() not in {"prod", "production"},
             )
         return [dict(r) for r in rows]
 
-    async def get_conversation_detail(self, conversation_id: uuid.UUID, user_id: str) -> dict[str, Any] | None:
+    async def get_conversation_detail(self, conversation_id: uuid.UUID, user_id: str, *, role: str | None = None, allowed_clinic_ids: list[int] | None = None) -> dict[str, Any] | None:
         pool = await get_pool()
         async with pool.acquire() as conn:
             conv = await conn.fetchrow(
-                "SELECT id, user_id, role, title, created_at, updated_at FROM chatbot.conversations WHERE id = $1;",
+                "SELECT id, user_id, role, title, created_at, updated_at, authorized_clinic_ids FROM chatbot.conversations WHERE id = $1;",
                 conversation_id,
             )
             if conv is None:
                 return None
-            if str(conv["user_id"]) != str(user_id):
+            if str(conv["user_id"]) != str(user_id) or (
+                role is not None and (
+                    str(conv["role"]).lower().replace("_", "") != role.lower().replace("_", "")
+                    or not conversation_scope_matches(conv["authorized_clinic_ids"], allowed_clinic_ids)
+                )
+            ):
                 raise PermissionError("Forbidden")
             turns = await conn.fetch(
                 """
@@ -325,7 +353,7 @@ class ConversationRepo:
                 """,
                 conversation_id,
             )
-        return {**dict(conv), "turns": [dict(t) for t in turns]}
+        return {**{key: conv[key] for key in conv.keys() if key != "authorized_clinic_ids"}, "turns": [dict(t) for t in turns]}
 
     async def delete_conversation(self, conversation_id: uuid.UUID, user_id: str) -> bool:
         pool = await get_pool()

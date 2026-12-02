@@ -11,7 +11,7 @@ router = APIRouter(tags=["Conversations"])
 @router.get("/conversations")
 async def list_conversations(user: CurrentUser = Depends(require_clinic_user)):
     repo = ConversationRepo()
-    return {"conversations": await repo.list_conversations(user.user_id)}
+    return {"conversations": await repo.list_conversations(user.user_id, role=user.role, allowed_clinic_ids=user.allowed_clinic_ids)}
 
 
 @router.get("/conversations/{conversation_id}")
@@ -21,7 +21,9 @@ async def get_conversation(
 ):
     repo = ConversationRepo()
     try:
-        detail = await repo.get_conversation_detail(conversation_id, user.user_id)
+        detail = await repo.get_conversation_detail(
+            conversation_id, user.user_id, role=user.role, allowed_clinic_ids=user.allowed_clinic_ids,
+        )
     except PermissionError:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not authorized to view this conversation")
     if detail is None:

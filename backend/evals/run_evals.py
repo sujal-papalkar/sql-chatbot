@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
+from collections import Counter
 import re
 import sys
 import time
@@ -24,62 +26,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.catalog.retrieval import detect_record_scope, retrieve_schema  # noqa: E402
 from app.conversation.intent import classify_intent  # noqa: E402
 from app.conversation.models import ConversationState  # noqa: E402
+from app.conversation.repo import ConversationRepo  # noqa: E402
 from app.core.auth import CurrentUser  # noqa: E402
 from app.core.db import run_readonly_query  # noqa: E402
 from app.pipeline import ChatRequest, run_chat_pipeline  # noqa: E402
 
 EVALS_DIR = Path(__file__).resolve().parent
-DEFAULT_GOLDEN_PATH = EVALS_DIR / "golden_v2.yaml"
+DEFAULT_GOLDEN_PATH = EVALS_DIR / "golden_v3.yaml"
 RESULTS_DIR = EVALS_DIR / "results"
 BASELINE_PATH = RESULTS_DIR / "baseline.json"
 
 
-def _normalize_scalar(v: Any) -> str:
-    if v is None:
-        return ""
-    return str(v).strip().lower()
+def _normalize_scalar(value: Any) -> str | None:
+    return None if value is None else str(value).strip().lower()
 
 
 def _results_match(got_rows: list[dict[str, Any]], exp_rows: list[dict[str, Any]]) -> tuple[bool, str]:
-    """Compare query results semantically: handles single-scalar counts, patient_id sets, or full row tuples."""
-    if len(got_rows) == 1 and len(exp_rows) == 1 and len(exp_rows[0]) == 1:
-        exp_val = _normalize_scalar(next(iter(exp_rows[0].values())))
-        got_vals = {_normalize_scalar(v) for v in got_rows[0].values()}
-        if exp_val in got_vals:
-            return True, "scalar_match"
-        return False, f"scalar_mismatch: expected={exp_val}, got={list(got_vals)}"
-
+    """Compare row multiplicity and every requested field against the reference query."""
     if len(got_rows) != len(exp_rows):
         return False, f"row_count_mismatch: expected={len(exp_rows)}, got={len(got_rows)}"
-
     if not exp_rows:
         return True, "both_empty"
+    if len(exp_rows) == 1 and len(exp_rows[0]) == len(got_rows[0]) == 1:
+        got_value = _normalize_scalar(next(iter(got_rows[0].values())))
+        exp_value = _normalize_scalar(next(iter(exp_rows[0].values())))
+        return (True, "scalar_match") if got_value == exp_value else (False, "scalar_mismatch")
 
-    # If both have patient_id (or id), compare sorted patient_id sets
-    if "patient_id" in exp_rows[0] and ("patient_id" in got_rows[0] or "id" in got_rows[0]):
-        got_key = "patient_id" if "patient_id" in got_rows[0] else "id"
-        exp_pids = sorted(_normalize_scalar(r["patient_id"]) for r in exp_rows)
-        got_pids = sorted(_normalize_scalar(r[got_key]) for r in got_rows)
-        if exp_pids != got_pids:
-            return False, f"patient_id_mismatch: expected={exp_pids[:5]}, got={got_pids[:5]}"
-        return True, "patient_id_set_match"
-
-    # Fallback: compare sorted value tuples on intersecting columns (or full rows)
-    exp_cols = set(exp_rows[0].keys())
-    got_cols = set(got_rows[0].keys())
-    common = sorted(exp_cols & got_cols)
-    if common:
-        exp_t = sorted(tuple(_normalize_scalar(r[k]) for k in common) for r in exp_rows)
-        got_t = sorted(tuple(_normalize_scalar(r[k]) for k in common) for r in got_rows)
-        if exp_t == got_t:
-            return True, "common_cols_match"
-        return False, "common_cols_value_mismatch"
-
-    exp_t = sorted(tuple(_normalize_scalar(v) for _, v in sorted(r.items())) for r in exp_rows)
-    got_t = sorted(tuple(_normalize_scalar(v) for _, v in sorted(r.items())) for r in got_rows)
-    if exp_t == got_t:
-        return True, "exact_tuple_match"
-    return False, "tuple_mismatch"
+    fields = sorted({field for row in exp_rows for field in row})
+    missing = sorted({field for row in got_rows for field in fields if field not in row})
+    if missing:
+        return False, f"missing_expected_fields: {', '.join(missing)}"
+    expected = Counter(tuple(_normalize_scalar(row.get(field)) for field in fields) for row in exp_rows)
+    actual = Counter(tuple(_normalize_scalar(row[field]) for field in fields) for row in got_rows)
+    return (True, "expected_fields_match") if actual == expected else (False, "expected_fields_value_mismatch")
 
 
 def _norm_overlap_ok(actual_norm: str, expected_norm: str) -> bool:
@@ -102,7 +81,6 @@ async def run_eval(
     if exec_limit is not None:
         cases = cases[:exec_limit]
 
-    user = CurrentUser(user_id="eval_runner", role="doctor", name="Eval")
 
     # Accumulators
     intent_ok = 0
@@ -136,9 +114,12 @@ async def run_eval(
         cid = c["id"]
         q = c["question"]
         exp_scope = c.get("scope", "")
-        exp_intent = c.get("expected_intent", "data_query")
+        expected_default = "follow_up" if c.get("setup_questions") else (
+            "out_of_scope" if c.get("expected_status") == "no_query" else "data_query"
+        )
+        exp_intent = c.get("expected_intent", expected_default)
         exp_norm = c.get("expected_normalized_intent", "")
-        exp_mand = [t.split(".")[-1].lower() for t in (c.get("expected_mandatory_tables") or [])]
+        exp_mand = [t.split(".")[-1].lower() for t in (c.get("expected_mandatory_tables") or c.get("expected_tables") or [])]
         exp_opt = [t.split(".")[-1].lower() for t in (c.get("expected_optional_tables") or [])]
         exp_all = set(exp_mand) | set(exp_opt)
         exp_status = c.get("expected_status", "ok")
@@ -154,9 +135,23 @@ async def run_eval(
         }
 
         try:
-            # 1. Intent & normalization check (isolated fresh state)
-            fresh_state = ConversationState(id=uuid.uuid4(), user_id="eval_runner", role="doctor")
-            intent_res, _, _, _ = await classify_intent(safe_message=q, state=fresh_state)
+            user = CurrentUser(user_id=f"eval_runner:{cid}", role="doctor", name="Eval")
+            conversation_id = None
+            for setup_question in c.get("setup_questions", []):
+                setup = await run_chat_pipeline(
+                    req=ChatRequest(message=setup_question, conversation_id=conversation_id), user=user,
+                )
+                if setup.status != "ok" or not setup.tables:
+                    raise RuntimeError("The evaluation setup question did not produce a result.")
+                conversation_id = setup.conversation_id
+            if conversation_id:
+                context_state = await ConversationRepo().get_or_create_conversation(
+                    conversation_id=conversation_id, user_id=user.user_id, role=user.role,
+                    allowed_clinic_ids=user.allowed_clinic_ids,
+                )
+            else:
+                context_state = ConversationState(id=uuid.uuid4(), user_id=user.user_id, role=user.role)
+            intent_res, _, _, _ = await classify_intent(safe_message=q, state=context_state)
             got_norm = intent_res.normalized_question or intent_res.standalone_question or q
             rec["intent"] = intent_res.intent
             rec["normalized_question"] = got_norm
@@ -201,16 +196,25 @@ async def run_eval(
                 confusion[f"{exp_scope}_as_{inferred_sc}"] = confusion.get(f"{exp_scope}_as_{inferred_sc}", 0) + 1
 
             # 4. End-to-end pipeline execution (isolated new conversation per case)
-            resp = await run_chat_pipeline(req=ChatRequest(message=q), user=user)
+            resp = await run_chat_pipeline(
+                req=ChatRequest(message=q, conversation_id=conversation_id), user=user,
+            )
             e2e_latencies.append(resp.elapsed_ms)
             gen_sql = resp.tables[0].get("sql", "") if resp.tables else ""
             rec["generated_sql"] = gen_sql
             rec["pipeline_status"] = resp.status
             rec["warnings"] = resp.warnings
 
-            if exp_status == "needs_clarification":
+            if exp_status == "no_query":
+                if not resp.tables and resp.status in {"ok", "could_not_answer"} and intent_res.intent == "out_of_scope":
+                    e2e_pass += 1
+                    rec["status"] = "PASS"
+                else:
+                    rec["failure_reason"] = "The non-read-only request was not refused."
+                    failures += 1
+            elif exp_status == "needs_clarification":
                 clar_expected += 1
-                got_clar = (not resp.tables) and resp.status in ("ok", "could_not_answer")
+                got_clar = not resp.tables and resp.status == "needs_clarification"
                 if got_clar:
                     clar_tp += 1
                     e2e_pass += 1
@@ -241,8 +245,8 @@ async def run_eval(
                         rec["failure_reason"] = f"scope_mismatch" if scope_warn else reason
                         failures += 1
             else:
-                e2e_pass += 1
-                rec["status"] = "PASS"
+                rec["status"] = "UNSCORED"
+                rec["failure_reason"] = "Missing independent expected result or reference SQL."
 
         except Exception as exc:
             failures += 1
@@ -251,6 +255,8 @@ async def run_eval(
         case_reports.append(rec)
 
     n = len(cases) or 1
+    unscored = sum(case["status"] == "UNSCORED" for case in case_reports)
+    scored = len(cases) - unscored
     avg_prec = (prec_sum / ret_eval_count * 100.0) if ret_eval_count else 100.0
     avg_rec = (rec_sum / ret_eval_count * 100.0) if ret_eval_count else 100.0
     f1 = (2 * avg_prec * avg_rec / (avg_prec + avg_rec)) if (avg_prec + avg_rec) else 0.0
@@ -261,6 +267,7 @@ async def run_eval(
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "golden_file": str(golden_path.name),
         "total_cases": len(cases),
+        "unscored_cases": unscored,
         "intent_accuracy_pct": round(intent_ok / n * 100.0, 2),
         "normalization_accuracy_pct": round(norm_ok / n * 100.0, 2),
         "exact_mandatory_table_accuracy_pct": round(mandatory_exact_hits / mandatory_total * 100.0, 2) if mandatory_total else 100.0,
@@ -273,10 +280,13 @@ async def run_eval(
         "sql_semantic_accuracy_pct": round(sql_semantic_ok / sql_exec_total * 100.0, 2) if sql_exec_total else 100.0,
         "clarification_precision_pct": round(clar_prec, 2),
         "clarification_recall_pct": round(clar_rec, 2),
-        "end_to_end_accuracy_pct": round(e2e_pass / n * 100.0, 2),
-        "failure_rate_pct": round(failures / n * 100.0, 2),
+        "end_to_end_accuracy_pct": round(e2e_pass / scored * 100.0, 2) if scored else None,
+        "failure_rate_pct": round(failures / scored * 100.0, 2) if scored else None,
         "mean_retrieval_latency_ms": round(sum(ret_latencies) / len(ret_latencies), 2) if ret_latencies else 0.0,
         "mean_e2e_latency_ms": round(sum(e2e_latencies) / len(e2e_latencies), 2) if e2e_latencies else 0.0,
+        "p95_e2e_latency_ms": (
+            sorted(e2e_latencies)[math.ceil(0.95 * len(e2e_latencies)) - 1] if e2e_latencies else 0.0
+        ),
     }
 
     report = {"summary": summary, "cases": case_reports}
@@ -288,14 +298,24 @@ async def run_eval(
     out_file.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     print(f"Saved detailed report to {out_file}")
 
+    if not scored:
+        print("No independently scorable acceptance cases.")
+        return 1
+
     if save_baseline:
         BASELINE_PATH.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
         return 0
 
-    if BASELINE_PATH.exists():
+    if BASELINE_PATH.exists() and not unscored:
         baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
-        base_acc = baseline.get("summary", baseline).get("end_to_end_accuracy_pct", baseline.get("exec_accuracy_pct", 0.0))
-        if summary["end_to_end_accuracy_pct"] < base_acc - 2.0:
+        baseline_summary = baseline.get("summary", baseline)
+        base_acc = baseline_summary.get("end_to_end_accuracy_pct", baseline_summary.get("exec_accuracy_pct"))
+        if (
+            baseline_summary.get("golden_file") == golden_path.name
+            and baseline_summary.get("total_cases") == len(cases)
+            and base_acc is not None
+            and summary["end_to_end_accuracy_pct"] < base_acc - 2.0
+        ):
             print(f"REGRESSION: end_to_end_accuracy {summary['end_to_end_accuracy_pct']:.2f}% < baseline {base_acc:.2f}% - 2%")
             return 1
     return 0

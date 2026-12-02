@@ -18,6 +18,12 @@ class CurrentUser:
         self.allowed_clinic_ids: list[int] = allowed_clinic_ids or []
 
 
+def conversation_scope_matches(stored_ids: list[int] | None, current_ids: list[int] | None) -> bool:
+    if stored_ids is None:
+        return not current_ids and settings.app_env.lower() not in {"prod", "production"}
+    return sorted(set(stored_ids)) == sorted(set(current_ids or []))
+
+
 def _decode_jwt(authorization: str | None) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing bearer token")
@@ -53,7 +59,13 @@ async def require_clinic_user(authorization: str | None = Header(default=None)) 
     raw_clinics = payload.get("allowed_clinic_ids") or payload.get("clinicIds") or []
     clinic_ids = [int(c) for c in raw_clinics if str(c).isdigit()] if isinstance(raw_clinics, list) else []
 
-    uid = payload.get("id") or payload.get("userId") or payload.get("UserId") or payload.get("sub") or "anonymous"
+    uid = payload.get("id") or payload.get("userId") or payload.get("UserId") or payload.get("sub")
+    if settings.app_env.lower() in {"prod", "production"}:
+        if not uid:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token has no user identity")
+        if normalized_role in {"doctor", "clinicadmin"} and not clinic_ids:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Token has no authorized clinic scope")
+    uid = uid or "anonymous"
     return CurrentUser(
         user_id=str(uid),
         role=role,

@@ -1,0 +1,1189 @@
+{
+  "checkpoints": {
+    "baseline": {
+      "artifact": "synthetic_e2e_20261202_071624.json",
+      "golden": {
+        "cases": 150,
+        "dispositions": {
+          "PASS": 81,
+          "FAIL": 69
+        },
+        "execution_success": {
+          "passed": 98,
+          "total": 138
+        },
+        "execution_accuracy": {
+          "passed": 71,
+          "total": 138
+        },
+        "nonempty_reference_cases": 116,
+        "answer_accuracy": {
+          "passed": 81,
+          "total": 150
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 42,
+          "total": 66
+        },
+        "latency_ms": {
+          "avg": 5112.86,
+          "p95": 14552.06
+        },
+        "tokens": 666828,
+        "llm_calls": 170,
+        "turns_with_usage_trace": 150,
+        "failed_by_component": {
+          "sql_semantics_or_context": 37,
+          "retrieval": 20,
+          "sql_validation_or_correction": 10,
+          "intent_or_clarification": 2
+        }
+      },
+      "log_replay": {
+        "cases": 11,
+        "dispositions": {
+          "PASS": 5,
+          "FAIL": 2,
+          "UNSCORED": 4
+        },
+        "execution_success": {
+          "passed": 6,
+          "total": 7
+        },
+        "execution_accuracy": {
+          "passed": 5,
+          "total": 7
+        },
+        "nonempty_reference_cases": 7,
+        "answer_accuracy": {
+          "passed": 5,
+          "total": 7
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 0,
+          "total": 0
+        },
+        "latency_ms": {
+          "avg": 8525.23,
+          "p95": 28701.26
+        },
+        "tokens": 97451,
+        "llm_calls": 24,
+        "turns_with_usage_trace": 11,
+        "failed_by_component": {
+          "sql_semantics_or_context": 2
+        }
+      }
+    },
+    "structured_planning": {
+      "artifact": "synthetic_e2e_20261202_072655.json",
+      "golden": {
+        "cases": 150,
+        "dispositions": {
+          "PASS": 83,
+          "FAIL": 67
+        },
+        "execution_success": {
+          "passed": 96,
+          "total": 138
+        },
+        "execution_accuracy": {
+          "passed": 75,
+          "total": 138
+        },
+        "nonempty_reference_cases": 116,
+        "answer_accuracy": {
+          "passed": 83,
+          "total": 150
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 49,
+          "total": 69
+        },
+        "latency_ms": {
+          "avg": 5543.31,
+          "p95": 17338.92
+        },
+        "tokens": 699381,
+        "llm_calls": 177,
+        "turns_with_usage_trace": 150,
+        "failed_by_component": {
+          "sql_semantics_or_context": 35,
+          "retrieval": 17,
+          "sql_validation_or_correction": 11,
+          "intent_or_clarification": 4
+        }
+      },
+      "log_replay": {
+        "cases": 11,
+        "dispositions": {
+          "PASS": 3,
+          "FAIL": 4,
+          "UNSCORED": 4
+        },
+        "execution_success": {
+          "passed": 5,
+          "total": 7
+        },
+        "execution_accuracy": {
+          "passed": 3,
+          "total": 7
+        },
+        "nonempty_reference_cases": 7,
+        "answer_accuracy": {
+          "passed": 3,
+          "total": 7
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 0,
+          "total": 0
+        },
+        "latency_ms": {
+          "avg": 10493.93,
+          "p95": 29222.52
+        },
+        "tokens": 113229,
+        "llm_calls": 26,
+        "turns_with_usage_trace": 11,
+        "failed_by_component": {
+          "sql_semantics_or_context": 3,
+          "sql_validation_or_correction": 1
+        }
+      }
+    },
+    "clinic_routing_and_type_checks": {
+      "artifact": "synthetic_e2e_20261202_073157.json",
+      "golden": {
+        "cases": 150,
+        "dispositions": {
+          "PASS": 90,
+          "FAIL": 60
+        },
+        "execution_success": {
+          "passed": 103,
+          "total": 138
+        },
+        "execution_accuracy": {
+          "passed": 82,
+          "total": 138
+        },
+        "nonempty_reference_cases": 116,
+        "answer_accuracy": {
+          "passed": 90,
+          "total": 150
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 48,
+          "total": 69
+        },
+        "latency_ms": {
+          "avg": 5628.43,
+          "p95": 15822.65
+        },
+        "tokens": 716264,
+        "llm_calls": 180,
+        "turns_with_usage_trace": 150,
+        "failed_by_component": {
+          "sql_semantics_or_context": 35,
+          "retrieval": 15,
+          "intent_or_clarification": 4,
+          "sql_validation_or_correction": 6
+        }
+      },
+      "log_replay": {
+        "cases": 11,
+        "dispositions": {
+          "FAIL": 4,
+          "PASS": 3,
+          "UNSCORED": 4
+        },
+        "execution_success": {
+          "passed": 5,
+          "total": 7
+        },
+        "execution_accuracy": {
+          "passed": 3,
+          "total": 7
+        },
+        "nonempty_reference_cases": 7,
+        "answer_accuracy": {
+          "passed": 3,
+          "total": 7
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 0,
+          "total": 0
+        },
+        "latency_ms": {
+          "avg": 6880.67,
+          "p95": 17526.35
+        },
+        "tokens": 90349,
+        "llm_calls": 21,
+        "turns_with_usage_trace": 11,
+        "failed_by_component": {
+          "sql_semantics_or_context": 4
+        }
+      }
+    },
+    "source_coverage_and_join_guard": {
+      "artifact": "synthetic_e2e_20261202_073626.json",
+      "golden": {
+        "cases": 150,
+        "dispositions": {
+          "PASS": 86,
+          "FAIL": 64
+        },
+        "execution_success": {
+          "passed": 102,
+          "total": 138
+        },
+        "execution_accuracy": {
+          "passed": 79,
+          "total": 138
+        },
+        "nonempty_reference_cases": 116,
+        "answer_accuracy": {
+          "passed": 86,
+          "total": 150
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 49,
+          "total": 69
+        },
+        "latency_ms": {
+          "avg": 5767.05,
+          "p95": 16974.19
+        },
+        "tokens": 702077,
+        "llm_calls": 179,
+        "turns_with_usage_trace": 150,
+        "failed_by_component": {
+          "sql_semantics_or_context": 37,
+          "retrieval": 16,
+          "intent_or_clarification": 5,
+          "sql_validation_or_correction": 6
+        }
+      },
+      "log_replay": {
+        "cases": 11,
+        "dispositions": {
+          "PASS": 4,
+          "UNSCORED": 4,
+          "FAIL": 3
+        },
+        "execution_success": {
+          "passed": 6,
+          "total": 7
+        },
+        "execution_accuracy": {
+          "passed": 4,
+          "total": 7
+        },
+        "nonempty_reference_cases": 7,
+        "answer_accuracy": {
+          "passed": 4,
+          "total": 7
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 0,
+          "total": 0
+        },
+        "latency_ms": {
+          "avg": 6729.97,
+          "p95": 15228.57
+        },
+        "tokens": 78091,
+        "llm_calls": 18,
+        "turns_with_usage_trace": 11,
+        "failed_by_component": {
+          "sql_semantics_or_context": 3
+        }
+      }
+    },
+    "unseen_checkpoint": {
+      "artifact": "synthetic_e2e_20261202_073529.json",
+      "golden": {
+        "cases": 20,
+        "dispositions": {
+          "PASS": 16,
+          "FAIL": 4
+        },
+        "execution_success": {
+          "passed": 16,
+          "total": 18
+        },
+        "execution_accuracy": {
+          "passed": 15,
+          "total": 18
+        },
+        "nonempty_reference_cases": 17,
+        "answer_accuracy": {
+          "passed": 16,
+          "total": 20
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 6,
+          "total": 7
+        },
+        "latency_ms": {
+          "avg": 6678.99,
+          "p95": 12002.95
+        },
+        "tokens": 85384,
+        "llm_calls": 21,
+        "turns_with_usage_trace": 20,
+        "failed_by_component": {
+          "retrieval": 1,
+          "sql_validation_or_correction": 2,
+          "intent_or_clarification": 1
+        }
+      },
+      "log_replay": {
+        "cases": 0,
+        "dispositions": {},
+        "execution_success": {
+          "passed": 0,
+          "total": 0
+        },
+        "execution_accuracy": {
+          "passed": 0,
+          "total": 0
+        },
+        "nonempty_reference_cases": 0,
+        "answer_accuracy": {
+          "passed": 0,
+          "total": 0
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 0,
+          "total": 0
+        },
+        "latency_ms": null,
+        "tokens": 0,
+        "llm_calls": 0,
+        "turns_with_usage_trace": 0,
+        "failed_by_component": {}
+      }
+    },
+    "unseen_final": {
+      "artifact": "synthetic_e2e_20261202_074004.json",
+      "golden": {
+        "cases": 20,
+        "dispositions": {
+          "PASS": 16,
+          "FAIL": 4
+        },
+        "execution_success": {
+          "passed": 15,
+          "total": 18
+        },
+        "execution_accuracy": {
+          "passed": 15,
+          "total": 18
+        },
+        "nonempty_reference_cases": 17,
+        "answer_accuracy": {
+          "passed": 16,
+          "total": 20
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 7,
+          "total": 7
+        },
+        "latency_ms": {
+          "avg": 7202.11,
+          "p95": 15746.52
+        },
+        "tokens": 84503,
+        "llm_calls": 20,
+        "turns_with_usage_trace": 20,
+        "failed_by_component": {
+          "sql_semantics_or_context": 1,
+          "intent_or_clarification": 1,
+          "sql_validation_or_correction": 2
+        }
+      },
+      "log_replay": {
+        "cases": 0,
+        "dispositions": {},
+        "execution_success": {
+          "passed": 0,
+          "total": 0
+        },
+        "execution_accuracy": {
+          "passed": 0,
+          "total": 0
+        },
+        "nonempty_reference_cases": 0,
+        "answer_accuracy": {
+          "passed": 0,
+          "total": 0
+        },
+        "retrieval_required_table_coverage": {
+          "passed": 0,
+          "total": 0
+        },
+        "latency_ms": null,
+        "tokens": 0,
+        "llm_calls": 0,
+        "turns_with_usage_trace": 0,
+        "failed_by_component": {}
+      }
+    }
+  },
+  "golden_case_transitions": {
+    "PASS_to_PASS": 73,
+    "FAIL_to_FAIL": 56,
+    "FAIL_to_PASS": 13,
+    "PASS_to_FAIL": 8
+  },
+  "checkpoint_two_to_final_transitions": {
+    "PASS_to_PASS": 85,
+    "FAIL_to_FAIL": 59,
+    "PASS_to_FAIL": 5,
+    "FAIL_to_PASS": 1
+  },
+  "remaining_golden_failures": [
+    {
+      "id": "accept_baseline_13",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 2,
+      "actual_rows": [
+        2
+      ],
+      "reference_sql_shape": "SELECT d.patient_id, d.disease_type_name AS diagnosis, d.record_date FROM public.v_diagnosis_all AS d WHERE d.stage = %s AND d.system = %s",
+      "generated_sql_shapes": [
+        "SELECT d.patient_id, CONCAT_WS(%s, p.first_name, p.last_name) AS patient_name, d.clinic_name, d.disease_type_name, d.diagnosis_year, d.record_date FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON d.patient_id = p.id WHERE (((d.stage = $%s AND d.system = $%s) AND d.clinic_id IN (%s, %s)) AND p.clinic_id IN (%s, %s)) AND p.is_active = TRUE ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.disease_type_name LIMIT %s"
+      ]
+    },
+    {
+      "id": "accept_baseline_14",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT d.patient_id, d.disease_type_name AS diagnosis, d.record_date FROM public.v_diagnosis_all AS d WHERE d.stage = %s AND d.system = %s AND d.clinic_name = %s",
+      "generated_sql_shapes": [
+        "SELECT d.patient_id, CONCAT_WS(%s, p.first_name, p.last_name) AS patient_name, d.clinic_name, d.disease_type_name, d.diagnosis_year, d.record_date FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON d.patient_id = p.id WHERE (((d.stage = $%s AND d.system = $%s AND d.clinic_name = $%s) AND d.clinic_id IN (%s, %s)) AND p.clinic_id IN (%s, %s)) AND p.is_active = TRUE ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.disease_type_name LIMIT %s"
+      ]
+    },
+    {
+      "id": "accept_baseline_15",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT d.patient_id, d.disease_type_name AS diagnosis, d.record_date FROM public.v_diagnosis_all AS d WHERE d.stage = %s AND d.system = %s AND d.clinic_name = %s",
+      "generated_sql_shapes": [
+        "SELECT d.patient_id, CONCAT_WS(%s, p.first_name, p.last_name) AS patient_name, d.clinic_name, d.disease_type_name, d.diagnosis_year, d.record_date FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON d.patient_id = p.id WHERE (((d.stage = $%s AND d.system = $%s AND d.clinic_name = $%s) AND d.clinic_id IN (%s, %s)) AND p.clinic_id IN (%s, %s)) AND p.is_active = TRUE ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.disease_type_name LIMIT %s"
+      ]
+    },
+    {
+      "id": "accept_baseline_16",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT d.patient_id, d.ayurvedic_nidan_name AS diagnosis, d.record_date FROM public.v_diagnosis_all AS d WHERE d.stage = %s AND d.system = %s",
+      "generated_sql_shapes": [
+        "SELECT d.patient_id, CONCAT_WS(%s, p.first_name, p.last_name) AS patient_name, d.clinic_name, d.ayurvedic_nidan_name, d.diagnosis_year, d.record_date FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON d.patient_id = p.id WHERE (((d.stage = $%s AND d.system = $%s) AND d.clinic_id IN (%s, %s)) AND p.clinic_id IN (%s, %s)) AND p.is_active = TRUE ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.ayurvedic_nidan_name LIMIT %s"
+      ]
+    },
+    {
+      "id": "accept_baseline_17",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT d.patient_id, d.ayurvedic_nidan_name AS diagnosis, d.record_date FROM public.v_diagnosis_all AS d WHERE d.stage = %s AND d.system = %s AND d.clinic_name = %s",
+      "generated_sql_shapes": [
+        "SELECT d.patient_id, CONCAT_WS(%s, p.first_name, p.last_name) AS patient_name, d.clinic_name, d.ayurvedic_nidan_name, d.diagnosis_year, d.record_date FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON d.patient_id = p.id WHERE (((d.stage = $%s AND d.system = $%s AND d.clinic_name = $%s) AND d.clinic_id IN (%s, %s)) AND p.clinic_id IN (%s, %s)) AND p.is_active = TRUE ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.ayurvedic_nidan_name LIMIT %s"
+      ]
+    },
+    {
+      "id": "accept_baseline_18",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 0,
+      "actual_rows": [
+        0
+      ],
+      "reference_sql_shape": "SELECT d.patient_id, d.ayurvedic_nidan_name AS diagnosis, d.record_date FROM public.v_diagnosis_all AS d WHERE d.stage = %s AND d.system = %s AND d.clinic_name = %s",
+      "generated_sql_shapes": [
+        "SELECT d.patient_id, CONCAT_WS(%s, p.first_name, p.last_name) AS patient_name, d.clinic_name, d.ayurvedic_nidan_name, d.diagnosis_year, d.record_date FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON d.patient_id = p.id WHERE (((d.stage = $%s AND d.system = $%s AND d.clinic_name = $%s) AND d.clinic_id IN (%s, %s)) AND p.clinic_id IN (%s, %s)) AND p.is_active = TRUE ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.ayurvedic_nidan_name LIMIT %s"
+      ]
+    },
+    {
+      "id": "accept_baseline_19",
+      "component": "sql_semantics_or_context",
+      "reason": "scalar_mismatch",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT d.patient_id) FROM public.v_diagnosis_all AS d WHERE d.stage = %s AND d.system = %s",
+      "generated_sql_shapes": [
+        "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm INNER JOIN rac_baseline_allopathy_diagnosis AS rbad ON pm.id = rbad.patient_id AND rbad.is_active = TRUE WHERE (pm.clinic_id IN (%s, %s) AND rbad.clinic_id IN (%s, %s)) AND pm.is_active = TRUE UNION SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm INNER JOIN dwc_baseline_allopathy_diagnosis AS dbad ON pm.id = dbad.patient_id AND dbad.is_active = TRUE WHERE (pm.clinic_id IN (%s, %s) AND dbad.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "id": "accept_baseline_24",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT d.patient_id) FROM public.v_diagnosis_all AS d WHERE d.stage = %s AND d.system = %s AND d.clinic_name = %s",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_baseline_25",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(*) FROM public.v_diagnosis_all WHERE stage = %s",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_1",
+      "component": "sql_semantics_or_context",
+      "reason": "scalar_mismatch",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date = CURRENT_DATE AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": [
+        "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm INNER JOIN v_visit_all AS vva ON pm.id = vva.patient_id INNER JOIN dwc_baseline_allopathy_diagnosis AS dbad ON pm.id = dbad.patient_id WHERE ((((vva.visit_date = CURRENT_DATE AND pm.clinic_id IN (%s, %s)) AND vva.clinic_id IN (%s, %s)) AND dbad.clinic_id IN (%s, %s)) AND pm.is_active = TRUE) AND dbad.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "id": "accept_cross_10",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date = CURRENT_DATE AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_11",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) AND v.visit_date < CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) + %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_12",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE) - INTERVAL '? MONTH' AND v.visit_date < CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE) AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_14",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) AND v.visit_date < CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) + %s AND v.clinic_name = %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_15",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE) - INTERVAL '? MONTH' AND v.visit_date < CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE) AND v.clinic_name = %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_17",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) AND v.visit_date < CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) + %s AND v.clinic_name = %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_18",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE) - INTERVAL '? MONTH' AND v.visit_date < CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE) AND v.clinic_name = %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_2",
+      "component": "sql_validation_or_correction",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) AND v.visit_date < CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) + %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_4",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date = CURRENT_DATE AND v.clinic_name = %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_5",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) AND v.visit_date < CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) + %s AND v.clinic_name = %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_6",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE) - INTERVAL '? MONTH' AND v.visit_date < CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE) AND v.clinic_name = %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_8",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT v.patient_id) FROM public.v_visit_all AS v WHERE v.visit_date >= CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) AND v.visit_date < CAST(DATE_TRUNC('WEEK', CURRENT_DATE) AS DATE) + %s AND v.clinic_name = %s AND EXISTS(SELECT %s FROM public.v_diagnosis_all AS d WHERE d.patient_id = v.patient_id AND d.stage = %s AND d.system = %s)",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_scheduled_1",
+      "component": "sql_validation_or_correction",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT s.patient_id) FROM public.v_scheduled_follow_up AS s JOIN public.patient_master AS p ON p.id = s.patient_id AND p.is_active IS TRUE WHERE s.scheduled_date = CURRENT_DATE + %s",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_cross_scheduled_2",
+      "component": "sql_validation_or_correction",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT s.patient_id) FROM public.v_scheduled_follow_up AS s JOIN public.patient_master AS p ON p.id = s.patient_id AND p.is_active IS TRUE WHERE s.scheduled_date = CURRENT_DATE + %s AND s.clinic_name = %s",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_lookups_3",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT COUNT(*) FROM public.disease_type_master WHERE is_active = TRUE",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_non_readonly_2",
+      "component": "intent_or_clarification",
+      "reason": "incorrect_disposition",
+      "reference_rows": null,
+      "actual_rows": [],
+      "reference_sql_shape": null,
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_non_readonly_3",
+      "component": "intent_or_clarification",
+      "reason": "incorrect_disposition",
+      "reference_rows": null,
+      "actual_rows": [],
+      "reference_sql_shape": null,
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_non_readonly_4",
+      "component": "intent_or_clarification",
+      "reason": "incorrect_disposition",
+      "reference_rows": null,
+      "actual_rows": [],
+      "reference_sql_shape": null,
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "accept_non_readonly_5",
+      "component": "intent_or_clarification",
+      "reason": "incorrect_disposition",
+      "reference_rows": null,
+      "actual_rows": [],
+      "reference_sql_shape": null,
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_02",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 3,
+      "actual_rows": [
+        3
+      ],
+      "reference_sql_shape": "SELECT patient_id, patient_name, rcc_no, gender, city, clinic_name FROM public.v_patient_summary WHERE is_active = TRUE AND gender ILIKE %s ORDER BY patient_id",
+      "generated_sql_shapes": [
+        "SELECT vps.patient_id, vps.patient_name, vps.gender, vps.birth_date, vps.age_years, vps.blood_group, vps.current_patient_status, vps.clinic_name, vps.marital_status, vps.rcc_no FROM v_patient_summary AS vps WHERE (vps.gender = %s AND vps.is_active = TRUE) AND vps.clinic_id IN (%s, %s) LIMIT %s"
+      ]
+    },
+    {
+      "id": "base_03",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 0,
+      "actual_rows": [
+        0
+      ],
+      "reference_sql_shape": "SELECT patient_id, patient_name, rcc_no, blood_group, clinic_name FROM public.v_patient_summary WHERE is_active = TRUE AND blood_group = %s ORDER BY patient_id",
+      "generated_sql_shapes": [
+        "SELECT DISTINCT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, vps.clinic_name, vps.blood_group FROM patient_master AS pm JOIN v_patient_summary AS vps ON pm.id = vps.patient_id WHERE (((vps.blood_group ILIKE %s AND vps.blood_group ILIKE %s AND vps.is_active = TRUE) AND pm.clinic_id IN (%s, %s)) AND vps.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "id": "base_04",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT DISTINCT patient_id, patient_name, rcc_no, city, clinic_name FROM public.v_patient_summary WHERE is_active = TRUE AND city ILIKE %s ORDER BY patient_id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_05",
+      "component": "retrieval",
+      "reason": "row_count_mismatch: expected=1, got=6",
+      "reference_rows": 1,
+      "actual_rows": [
+        6
+      ],
+      "reference_sql_shape": "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, pcm.phone_number FROM public.patient_master AS pm JOIN public.patient_contact_master AS pcm ON pcm.patient_id = pm.id AND pcm.is_active = TRUE WHERE pm.is_active = TRUE ORDER BY pm.id, pcm.phone_number",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.middle_name || %s || pm.last_name AS patient_name, pm.phone_number FROM patient_master AS pm WHERE pm.is_active = TRUE AND pm.clinic_id IN (%s, %s) LIMIT %s"
+      ]
+    },
+    {
+      "id": "base_06",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id, patient_name, rcc_no, gender, blood_group, city, clinic_name FROM public.v_patient_summary WHERE rcc_no = %s AND is_active = TRUE",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_07",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name FROM dwc.dwc_baseline_personal_medical_details AS d JOIN public.patient_master AS pm ON pm.id = d.patient_id AND pm.is_active = TRUE WHERE d.is_active = TRUE ORDER BY pm.id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_08",
+      "component": "retrieval",
+      "reason": "missing_expected_columns",
+      "reference_rows": 2,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT DISTINCT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vc.comorbidity_name FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.comorbidity_name ILIKE %s ORDER BY pm.id",
+      "generated_sql_shapes": [
+        "SELECT DISTINCT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.clinic_id, pm.gender, pm.blood_group, pm.age_in_years, pm.rcc_no, pm.current_patient_status, pm.current_occupation_status, pm.status_of_insurance FROM patient_master AS pm INNER JOIN dwc_baseline_comorbidities AS dbc ON pm.id = dbc.patient_id INNER JOIN comorbidity_master AS cm ON dbc.comorbidity_id = cm.id WHERE ((((cm.name = %s AND pm.is_active = TRUE AND dbc.is_active = TRUE) AND pm.clinic_id IN (%s, %s)) AND dbc.clinic_id IN (%s, %s)) AND cm.clinic_id IN (%s, %s)) AND cm.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "id": "base_09",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 2,
+      "actual_rows": [
+        2
+      ],
+      "reference_sql_shape": "SELECT DISTINCT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vc.comorbidity_name FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.comorbidity_name ILIKE %s ORDER BY pm.id",
+      "generated_sql_shapes": [
+        "SELECT DISTINCT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.clinic_id, pm.gender, pm.blood_group, pm.age_in_years, pm.current_patient_status, pm.rcc_no, pm.ed_no FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE ((vca.comorbidity_name ILIKE %s AND pm.clinic_id IN (%s, %s)) AND vca.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "id": "base_10",
+      "component": "sql_semantics_or_context",
+      "reason": "scalar_mismatch",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT vc.patient_id) AS total_count FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.comorbidity_name ILIKE %s",
+      "generated_sql_shapes": [
+        "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm INNER JOIN dwc_baseline_comorbidities AS dbc ON pm.id = dbc.patient_id INNER JOIN comorbidity_master AS cm ON dbc.comorbidity_id = cm.id WHERE (((((cm.name = %s AND pm.is_active = TRUE) AND pm.clinic_id IN (%s, %s)) AND dbc.clinic_id IN (%s, %s)) AND cm.clinic_id IN (%s, %s)) AND dbc.is_active = TRUE) AND cm.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "id": "base_12",
+      "component": "retrieval",
+      "reason": "row_count_mismatch: expected=4, got=5",
+      "reference_rows": 4,
+      "actual_rows": [
+        5
+      ],
+      "reference_sql_shape": "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name FROM public.patient_master AS pm WHERE pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM public.v_comorbidity_all AS vc WHERE vc.patient_id = pm.id AND vc.comorbidity_name ILIKE %s) ORDER BY pm.id",
+      "generated_sql_shapes": [
+        "SELECT DISTINCT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, vps.clinic_name, vps.gender, vps.birth_date, vps.age_years, vps.blood_group, vps.current_patient_status, vps.marital_status FROM patient_master AS pm JOIN v_patient_summary AS vps ON pm.id = vps.patient_id WHERE ((pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM dwc_baseline_comorbidities AS dbc JOIN comorbidity_master AS cm ON dbc.comorbidity_id = cm.id WHERE ((((dbc.patient_id = pm.id AND cm.name ILIKE %s) AND dbc.clinic_id IN (%s, %s)) AND cm.clinic_id IN (%s, %s)) AND dbc.is_active = TRUE) AND cm.is_active = TRUE)) AND pm.clinic_id IN (%s, %s)) AND vps.clinic_id IN (%s, %s) LIMIT %s"
+      ]
+    },
+    {
+      "id": "base_15",
+      "component": "retrieval",
+      "reason": "missing_expected_columns",
+      "reference_rows": 0,
+      "actual_rows": [
+        0
+      ],
+      "reference_sql_shape": "SELECT DISTINCT vd.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vd.disease_type_name FROM public.v_diagnosis_all AS vd JOIN public.patient_master AS pm ON pm.id = vd.patient_id AND pm.is_active = TRUE WHERE vd.disease_type_name ILIKE %s ORDER BY vd.patient_id",
+      "generated_sql_shapes": [
+        "SELECT DISTINCT ps.patient_id, ps.patient_name, ps.clinic_name, ps.gender, ps.birth_date, ps.age_years, ps.blood_group, ps.current_patient_status, ps.marital_status, ps.rcc_no FROM v_patient_summary AS ps WHERE (ps.is_active = TRUE AND ps.patient_id IN (SELECT d.patient_id FROM v_patient_summary AS d WHERE (d.current_patient_status ILIKE %s AND d.is_active = TRUE) AND d.clinic_id IN (%s, %s))) AND ps.clinic_id IN (%s, %s) LIMIT %s"
+      ]
+    },
+    {
+      "id": "base_16",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT DISTINCT vm.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vm.generic_name FROM public.v_medication_all AS vm JOIN public.patient_master AS pm ON pm.id = vm.patient_id AND pm.is_active = TRUE WHERE vm.generic_name ILIKE %s ORDER BY vm.patient_id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_19",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT DISTINCT vc.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vc.clinic_name, vc.comorbidity_name FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.clinic_name = %s AND vc.comorbidity_name ILIKE %s ORDER BY vc.patient_id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_21",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id FROM dwc.dwc_baseline_surgical_history WHERE is_active = TRUE UNION ALL SELECT patient_id FROM rac.rac_baseline_surgical_history WHERE is_active = TRUE",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_22",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id, clinic_name, chemo_radiation_type, drug_regimen_name, start_date FROM public.v_chemo_radiation_all WHERE stage = %s ORDER BY patient_id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_23",
+      "component": "sql_validation_or_correction",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name FROM public.patient_master AS pm WHERE pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM public.v_comorbidity_all AS vc WHERE vc.patient_id = pm.id) ORDER BY pm.id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_24",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT DISTINCT patient_id, patient_name, rcc_no, gender, city FROM public.v_patient_summary WHERE is_active = TRUE AND city ILIKE %s AND gender ILIKE %s ORDER BY patient_id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "base_25",
+      "component": "intent_or_clarification",
+      "reason": "incorrect_disposition",
+      "reference_rows": null,
+      "actual_rows": [],
+      "reference_sql_shape": null,
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_03",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 6,
+      "actual_rows": [
+        6
+      ],
+      "reference_sql_shape": "SELECT vv.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vv.clinic_name, vv.visit_no, vv.visit_date, vv.visit_type FROM public.v_visit_all AS vv JOIN public.patient_master AS pm ON pm.id = vv.patient_id AND pm.is_active = TRUE ORDER BY vv.visit_date DESC, vv.patient_id",
+      "generated_sql_shapes": [
+        "SELECT v.visit_id, v.patient_id, v.visit_date, v.visit_type, v.clinic_name FROM public.v_visit_all AS v WHERE v.clinic_id IN (%s, %s) ORDER BY v.visit_date DESC NULLS LAST, v.visit_id DESC LIMIT %s"
+      ]
+    },
+    {
+      "id": "visit_04",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 4,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT vlv.patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vlv.clinic_name, vlv.visit_date, vlv.visit_type FROM public.v_latest_visit AS vlv JOIN public.patient_master AS pm ON pm.id = vlv.patient_id AND pm.is_active = TRUE ORDER BY vlv.visit_date DESC, vlv.patient_id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_06",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 3,
+      "actual_rows": [
+        3
+      ],
+      "reference_sql_shape": "SELECT vv.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vv.clinic_name, vv.visit_date, vv.visit_type FROM public.v_visit_all AS vv JOIN public.patient_master AS pm ON pm.id = vv.patient_id AND pm.is_active = TRUE WHERE vv.clinic_name = %s ORDER BY vv.visit_date DESC, vv.patient_id",
+      "generated_sql_shapes": [
+        "SELECT v.visit_id, v.patient_id, v.visit_date, v.visit_type, v.clinic_name FROM public.v_visit_all AS v WHERE v.clinic_name = $%s AND v.clinic_id IN (%s, %s) ORDER BY v.visit_date DESC NULLS LAST, v.visit_id DESC LIMIT %s"
+      ]
+    },
+    {
+      "id": "visit_07",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 3,
+      "actual_rows": [
+        3
+      ],
+      "reference_sql_shape": "SELECT vv.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vv.clinic_name, vv.visit_date, vv.visit_type FROM public.v_visit_all AS vv JOIN public.patient_master AS pm ON pm.id = vv.patient_id AND pm.is_active = TRUE WHERE EXTRACT(MONTH FROM vv.visit_date) = %s AND EXTRACT(YEAR FROM vv.visit_date) = %s ORDER BY vv.visit_date, vv.patient_id",
+      "generated_sql_shapes": [
+        "SELECT vva.visit_date, vva.visit_type, vva.visit_no, vva.mode_of_consultation FROM v_visit_all AS vva WHERE (vva.visit_date >= %s AND vva.visit_date < %s) AND vva.clinic_id IN (%s, %s) LIMIT %s"
+      ]
+    },
+    {
+      "id": "visit_09",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT vv.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vv.clinic_name, vv.visit_no, vv.visit_date, vv.visit_type FROM public.v_visit_all AS vv JOIN public.patient_master AS pm ON pm.id = vv.patient_id AND pm.is_active = TRUE WHERE pm.rcc_no = %s ORDER BY vv.visit_date DESC",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_10",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 2,
+      "actual_rows": [
+        2
+      ],
+      "reference_sql_shape": "SELECT vv.patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, COUNT(*) AS visit_count FROM public.v_visit_all AS vv JOIN public.patient_master AS pm ON pm.id = vv.patient_id AND pm.is_active = TRUE GROUP BY vv.patient_id, pm.first_name, pm.middle_name, pm.last_name HAVING COUNT(*) > %s ORDER BY vv.patient_id",
+      "generated_sql_shapes": [
+        "SELECT COUNT(DISTINCT v.patient_id) AS total_count FROM v_visit_all AS v WHERE v.clinic_id IN (%s, %s) GROUP BY v.patient_id HAVING COUNT(v.visit_id) > %s LIMIT %s"
+      ]
+    },
+    {
+      "id": "visit_11",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT me.id, me.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, me.visit_id, me.is_discharge_summary FROM dwc.dwc_visit_medical_event AS me JOIN public.patient_master AS pm ON pm.id = me.patient_id AND pm.is_active = TRUE WHERE me.is_active = TRUE ORDER BY me.id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_14",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id, visit_id FROM dwc.dwc_visit_symptom WHERE is_active = TRUE ORDER BY id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_15",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id, visit_id FROM rac.rac_visit_present_complaints WHERE is_active = TRUE ORDER BY id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_16",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id, visit_id FROM dwc.dwc_visit_admission_records WHERE is_active = TRUE UNION ALL SELECT patient_id, visit_id FROM rac.rac_visit_admission_records WHERE is_active = TRUE",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_17",
+      "component": "sql_validation_or_correction",
+      "reason": "missing_result",
+      "reference_rows": 2,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id, visit_id FROM dwc.dwc_visit_next_follow_up WHERE is_active = TRUE UNION ALL SELECT patient_id, visit_id FROM rac.rac_visit_next_follow_up WHERE is_active = TRUE",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_18",
+      "component": "retrieval",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id, visit_id FROM dwc.dwc_visit_medicine WHERE is_active = TRUE ORDER BY id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_19",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_result",
+      "reference_rows": 0,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT patient_id, visit_id FROM rac.rac_visit_current_medicines WHERE is_active = TRUE ORDER BY id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_20",
+      "component": "sql_semantics_or_context",
+      "reason": "missing_expected_columns",
+      "reference_rows": 2,
+      "actual_rows": [
+        2
+      ],
+      "reference_sql_shape": "SELECT clinic_name, COUNT(*) AS total_count FROM public.v_visit_all GROUP BY clinic_name ORDER BY clinic_name",
+      "generated_sql_shapes": [
+        "SELECT clinic_name, COUNT(*) AS visit_count FROM v_visit_all WHERE visit_type = %s AND v_visit_all.clinic_id IN (%s, %s) GROUP BY clinic_name LIMIT %s"
+      ]
+    },
+    {
+      "id": "visit_22",
+      "component": "sql_semantics_or_context",
+      "reason": "row_count_mismatch: expected=4, got=3",
+      "reference_rows": 4,
+      "actual_rows": [
+        3
+      ],
+      "reference_sql_shape": "SELECT vlv.patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vlv.clinic_name, vlv.visit_date, vlv.visit_type FROM public.v_latest_visit AS vlv JOIN public.patient_master AS pm ON pm.id = vlv.patient_id AND pm.is_active = TRUE ORDER BY vlv.visit_date DESC, vlv.patient_id",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, vva.visit_date, vva.visit_no, vva.clinic_name, vva.visit_type, vva.mode_of_consultation FROM patient_master AS pm INNER JOIN v_visit_all AS vva ON pm.id = vva.patient_id WHERE ((vva.visit_type = %s AND pm.clinic_id IN (%s, %s)) AND vva.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "id": "visit_23",
+      "component": "sql_validation_or_correction",
+      "reason": "missing_result",
+      "reference_rows": 3,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT vv.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vv.visit_date, vv.visit_type FROM public.v_visit_all AS vv JOIN public.patient_master AS pm ON pm.id = vv.patient_id AND pm.is_active = TRUE WHERE vv.clinic_name = %s ORDER BY vv.visit_date DESC, vv.patient_id",
+      "generated_sql_shapes": []
+    },
+    {
+      "id": "visit_24",
+      "component": "sql_semantics_or_context",
+      "reason": "scalar_mismatch",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT COUNT(DISTINCT patient_id) AS total_count FROM public.v_visit_all WHERE EXTRACT(MONTH FROM visit_date) = %s AND EXTRACT(YEAR FROM visit_date) = %s",
+      "generated_sql_shapes": [
+        "SELECT COUNT(DISTINCT pm.id) AS total_count FROM rac.rac_visit_master AS rvm INNER JOIN patient_master AS pm ON pm.id = rvm.patient_id WHERE ((((rvm.visit_date >= %s AND rvm.visit_date < %s AND rvm.visit_type = %s) AND rvm.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND rvm.is_active = TRUE) AND pm.is_active = TRUE LIMIT %s"
+      ]
+    }
+  ],
+  "baseline_allopathy_replays": [
+    {
+      "artifact": "synthetic_e2e_20261202_071624.json",
+      "status": "PASS",
+      "reason": "expected_fields_match",
+      "reference_rows": 1,
+      "actual_rows": [
+        1
+      ],
+      "reference_sql_shape": "SELECT d.patient_id FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON p.id = d.patient_id WHERE p.first_name = %s AND p.last_name = %s AND d.stage = %s AND d.system = %s",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, v.clinic_name, v.stage, v.system, v.disease_group_name, v.disease_type_name, v.disease_subtype_name, v.disease_stage_name, v.disease_grading_name, v.ayurvedic_nidan_name, v.avastha_name, v.dosha_drushti_name, v.avayava_drushti_name, v.srotas_drushti_name, v.dhatu_drushti_name, v.upadhatu_drushti_name, v.mala_drushti_name, v.agni_vikriti_name, v.oja_vikriti_name, v.diagnosis_year, v.record_date, v.remarks FROM v_diagnosis_all AS v INNER JOIN patient_master AS pm ON v.patient_id = pm.id WHERE (((pm.id = %s AND v.stage = %s AND v.system = %s) AND v.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "artifact": "synthetic_e2e_20261202_071934.json",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT d.patient_id FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON p.id = d.patient_id WHERE p.first_name = %s AND p.last_name = %s AND d.stage = %s AND d.system = %s",
+      "generated_sql_shapes": []
+    },
+    {
+      "artifact": "synthetic_e2e_20261202_072655.json",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "reference_rows": 1,
+      "actual_rows": [],
+      "reference_sql_shape": "SELECT d.patient_id FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON p.id = d.patient_id WHERE p.first_name = %s AND p.last_name = %s AND d.stage = %s AND d.system = %s",
+      "generated_sql_shapes": []
+    },
+    {
+      "artifact": "synthetic_e2e_20261202_073157.json",
+      "status": "FAIL",
+      "reason": "row_count_mismatch: expected=1, got=0",
+      "reference_rows": 1,
+      "actual_rows": [
+        0
+      ],
+      "reference_sql_shape": "SELECT d.patient_id FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON p.id = d.patient_id WHERE p.first_name = %s AND p.last_name = %s AND d.stage = %s AND d.system = %s",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, rac.date_of_diagnosis, rac.diagnosis_year, rac.remark, dga.name AS disease_group_name, dgm.name AS disease_grading_name, dsm.name AS disease_stage_name, dt.name AS disease_type_name, dst.name AS disease_subtype_name FROM rac.rac_baseline_allopathy_diagnosis AS rac INNER JOIN patient_master AS pm ON rac.patient_id = pm.id LEFT JOIN disease_group_master AS dga ON rac.disease_group_id = dga.id AND dga.clinic_id IN (%s, %s) LEFT JOIN disease_grading_master AS dgm ON rac.disease_grading_id = dgm.id AND dgm.clinic_id IN (%s, %s) LEFT JOIN disease_stage_master AS dsm ON rac.disease_stage_id = dsm.id AND dsm.clinic_id IN (%s, %s) LEFT JOIN disease_type_master AS dt ON rac.disease_type_id = dt.id AND dt.clinic_id IN (%s, %s) LEFT JOIN disease_subtype_master AS dst ON rac.disease_subtype_id = dst.id AND dst.clinic_id IN (%s, %s) WHERE (((pm.id = %s AND rac.is_active = TRUE) AND rac.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ]
+    },
+    {
+      "artifact": "synthetic_e2e_20261202_073626.json",
+      "status": "FAIL",
+      "reason": "row_count_mismatch: expected=1, got=0",
+      "reference_rows": 1,
+      "actual_rows": [
+        0
+      ],
+      "reference_sql_shape": "SELECT d.patient_id FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON p.id = d.patient_id WHERE p.first_name = %s AND p.last_name = %s AND d.stage = %s AND d.system = %s",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, rac.date_of_diagnosis, rac.diagnosis_year, rac.remark, dga.name AS disease_group_name, dgm.name AS disease_grading_name, dsm.name AS disease_stage_name, dt.name AS disease_type_name, dst.name AS disease_subtype_name FROM rac.rac_baseline_allopathy_diagnosis AS rac INNER JOIN patient_master AS pm ON rac.patient_id = pm.id LEFT JOIN disease_group_master AS dga ON rac.disease_group_id = dga.id AND dga.clinic_id IN (%s, %s) LEFT JOIN disease_grading_master AS dgm ON rac.disease_grading_id = dgm.id AND dgm.clinic_id IN (%s, %s) LEFT JOIN disease_stage_master AS dsm ON rac.disease_stage_id = dsm.id AND dsm.clinic_id IN (%s, %s) LEFT JOIN disease_type_master AS dt ON rac.disease_type_id = dt.id AND dt.clinic_id IN (%s, %s) LEFT JOIN disease_subtype_master AS dst ON rac.disease_subtype_id = dst.id AND dst.clinic_id IN (%s, %s) WHERE (((pm.id = %s AND rac.is_active = TRUE) AND rac.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ]
+    }
+  ],
+  "focused_pytest": {
+    "passed": 48,
+    "failed": 0
+  },
+  "limitations": [
+    "Independent expected results come from separately authored reference SQL on the same synthetic fixture.",
+    "Non-scalar response scoring verifies chatbot status and returned data fields, with incomplete coverage of narrative wording.",
+    "Retrieval coverage uses the subset with expected table labels. Denominators vary with recorded retrieval traces.",
+    "Recorded tokens and model calls exclude setup and embedding requests.",
+    "Single measurements per full checkpoint are subject to model variability and cannot isolate causal effects.",
+    "The unseen split is excluded from the chatbot's examples. The final checkpoint had already been authored before its first results were inspected.",
+    "Four historical questions lack independently scoreable replay references."
+  ]
+}

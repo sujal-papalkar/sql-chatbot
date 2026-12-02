@@ -21,6 +21,7 @@ import numpy as np
 
 from app.catalog.joins import METADATA_FK_COLUMNS, select_join_context
 from app.catalog.models import (
+    is_narrative_field,
     CatalogColumn,
     CatalogExample,
     CatalogFK,
@@ -138,7 +139,7 @@ async def _ensure_cache_loaded() -> _CatalogCache:
         c_rows = await conn.fetch(
             """
             SELECT table_name, column_name, data_type, role, is_pk, is_fk, is_array,
-                   is_sensitive, description, allowed_values
+                   is_sensitive, description, allowed_values, is_nullable
             FROM chatbot.catalog_columns
             ORDER BY table_name, is_pk DESC, column_name;
             """
@@ -179,6 +180,7 @@ async def _ensure_cache_loaded() -> _CatalogCache:
                 data_type=cr["data_type"],
                 role=cr["role"] or "category",
                 is_pk=bool(cr["is_pk"]),
+                is_nullable=cr["is_nullable"],
                 is_fk=bool(cr["is_fk"]),
                 is_array=bool(cr["is_array"]),
                 is_sensitive=bool(cr["is_sensitive"]),
@@ -332,18 +334,9 @@ async def retrieve_schema(
     t0 = time.perf_counter()
     cache = await _ensure_cache_loaded()
     allowed_scope = get_scoped_tables(cache)
-    limit = min(max_tables or 20, 20)
+    limit = min(max_tables or 10, 20)
     # Reuse the pre-computed emb_name_set; rebuild only if stress-test has extended emb_names
     emb_name_set = cache.emb_name_set if len(cache.emb_name_set) == len(cache.emb_names) else set(cache.emb_names)
-    if query_embedding is None and cache.emb_matrix is not None and (settings.openai_api_key or "").strip():
-        try:
-            import asyncio
-            from app.llm.client import llm_client
-            query_embedding = await asyncio.wait_for(
-                llm_client.embed_text_cached(standalone_question), timeout=2.5
-            )
-        except Exception:
-            query_embedding = None
     combined_q = f"{standalone_question} {raw_question or ''}".strip()
     q_clean = re.sub(r"<[A-Z_]+_\d+>", " ", combined_q.lower())
     q_words = set(re.findall(r"[a-z0-9_]+", q_clean))
@@ -364,12 +357,11 @@ async def retrieve_schema(
         rrf_scores[tbl] = rrf_scores.get(tbl, 0.0) + pts
         evidence.setdefault(tbl, []).append(ev)
 
-    for et in (extra_evidence_tables or []):
-        t_base = et.split(".")[-1].lower()
-        _add_score(t_base, 0.25, "linked_entity")
+    for table in dict.fromkeys(name.rsplit(".", 1)[-1].lower() for name in extra_evidence_tables or []):
+        _add_score(table, 0.25, "linked_entity")
         for fk in cache.fks:
-            if fk.dst_table == t_base:
-                _add_score(fk.src_table, 0.15, f"linked_fk:{t_base}")
+            if fk.dst_table == table:
+                _add_score(fk.src_table, 0.15, f"linked_fk:{table}")
 
     # 1. Synonyms (exact + stemmed)
     for w in q_stems:
@@ -411,8 +403,92 @@ async def retrieve_schema(
         except Exception:
             return []
 
-    val_matches, fts_rows = await asyncio.gather(_fetch_val_matches(), _fetch_fts_matches())
+    async def _fetch_column_matches():
+        if not q_content_stems:
+            return []
+        search = " OR ".join(sorted(q_content_stems)[:12])
+        try:
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                return await conn.fetch(
+                    """
+                    SELECT c.table_name, c.column_name,
+                           ts_rank_cd(c.search_document, websearch_to_tsquery('english', $1)) AS rank
+                    FROM chatbot.catalog_columns c
+                    JOIN chatbot.catalog_tables t USING (table_name)
+                    WHERE NOT c.is_sensitive AND t.kind <> 'security'
+                      AND c.search_document @@ websearch_to_tsquery('english', $1)
+                    ORDER BY rank DESC, c.table_name, c.column_name
+                    LIMIT 30;
+                    """,
+                    search,
+                )
+        except Exception:
+            return []
+
+    async def _fetch_semantic_columns():
+        if not query_embedding:
+            return []
+        vector = "[" + ",".join(f"{float(value):.6f}" for value in query_embedding) + "]"
+        try:
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                return await conn.fetch(
+                    """
+                    SELECT c.table_name, c.column_name
+                    FROM chatbot.catalog_columns c
+                    JOIN chatbot.catalog_tables t USING (table_name)
+                    WHERE NOT c.is_sensitive AND t.kind <> 'security' AND c.embedding IS NOT NULL
+                    ORDER BY c.embedding <=> $1::vector
+                    LIMIT 20;
+                    """,
+                    vector,
+                )
+        except Exception:
+            return []
+
+    async def _fetch_embedding_and_semantic_columns():
+        nonlocal query_embedding
+        if query_embedding is None and cache.emb_matrix is not None and (settings.openai_api_key or "").strip():
+            try:
+                from app.llm.client import llm_client
+                query_embedding = await asyncio.wait_for(
+                    llm_client.embed_text_cached(standalone_question), timeout=2.5
+                )
+            except Exception:
+                query_embedding = None
+        if not query_embedding:
+            return []
+        try:
+            pool = await get_pool()
+            vector = "[" + ",".join(f"{float(v):.6f}" for v in query_embedding) + "]"
+            async with pool.acquire() as conn:
+                return await conn.fetch(
+                    """
+                    SELECT c.table_name, c.column_name
+                    FROM chatbot.catalog_columns c
+                    JOIN chatbot.catalog_tables t USING (table_name)
+                    WHERE NOT c.is_sensitive AND t.kind <> 'security' AND c.embedding IS NOT NULL
+                    ORDER BY c.embedding <=> $1::vector
+                    LIMIT 20;
+                    """,
+                    vector,
+                )
+        except Exception:
+            return []
+
+    val_matches, fts_rows, column_matches, semantic_columns = await asyncio.gather(
+        _fetch_val_matches(), _fetch_fts_matches(), _fetch_column_matches(), _fetch_embedding_and_semantic_columns(),
+    )
+    scored_column_tables: set[str] = set()
+    for rank, match in enumerate([*column_matches, *semantic_columns]):
+        table = match["table_name"]
+        boost = 1.0 / (60 + rank) if table not in scored_column_tables else 0.0
+        _add_score(table, boost, f'column:{match["column_name"]}')
+        scored_column_tables.add(table)
     for vm in val_matches:
+        if is_narrative_field(vm.target_column):
+            continue
         t_base = vm.target_table.split(".")[-1].lower()
         _add_score(t_base, 0.12 * vm.similarity, f"value:{vm.value}")
         for fk in cache.fks:
@@ -471,17 +547,19 @@ async def retrieve_schema(
                 if sims[idx] > 0.20:
                     _add_score(cache.emb_names[idx], 1.0 / (60 + rank), f"vector:{sims[idx]:.2f}")
 
-    # 5. Example similarity
+    # Examples are instructional evidence only. They must not drive table selection.
     scored_examples: list[CatalogExample] = []
+    observed_examples: set[tuple[str, ...]] = set()
     for ex in cache.examples:
-        ew = set(re.findall(r"[a-z0-9]+", ex.question.lower()))
-        ov = len(q_stems & ew)
-        if ov >= 2:
-            sc = ov / max(1, len(ew))
-            scored_examples.append(CatalogExample(question=ex.question, sql=ex.sql, tables=ex.tables, score=sc))
-            for et in ex.tables:
-                _add_score(et, 0.03 * sc, "example")
-    scored_examples.sort(key=lambda e: e.score, reverse=True)
+        ew = set(re.findall(r"[a-z0-9]+", ex.question.lower())) - _RETRIEVAL_STOPWORDS
+        overlap = q_content_stems & ew
+        tags = tuple(sorted(set(ex.tables)))
+        if not tags or tags in observed_examples or not ew or len(overlap) < 2:
+            continue
+        if len(overlap) / len(ew) >= 0.6:
+            scored_examples.append(ex.model_copy(update={"score": len(overlap) / len(ew)}))
+            observed_examples.add(tags)
+    scored_examples.sort(key=lambda example: example.score, reverse=True)
 
     # 5b. Baseline vs Visit scope adjustment (derived from catalog metadata)
     if record_scope == "baseline":
@@ -566,31 +644,8 @@ async def retrieve_schema(
 
     # 6. View lineage replacement (B5): replace covered base tables with their unified view
     #    when no clinic is explicit, OR when the covering view itself exposes `clinic_name`.
-    clinic_explicit = detect_explicit_scope(q_clean, cache, carried_filters)
-    ranked_tables = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
-    selected_names: list[str] = []
-    for tname, _ in ranked_tables:
-        covering_views = [
-            v for v in cache.base_to_views.get(tname, [])
-            if (allowed_scope is None or v in allowed_scope)
-            and (
-                not clinic_explicit
-                or any(c.column_name.lower() == "clinic_name" for c in cache.tables[v].columns)
-            )
-        ]
-        if covering_views:
-            for cv in covering_views:
-                if cv not in selected_names:
-                    selected_names.append(cv)
-                    rrf_scores[cv] = max(rrf_scores.get(cv, 0.0), rrf_scores.get(tname, 0.0))
-            continue
-        if tname not in selected_names:
-            selected_names.append(tname)
-        if len(selected_names) >= limit:
-            break
-
-    if not selected_names:
-        selected_names = [t for t, _ in ranked_tables[:limit]]
+    ranked_tables = sorted(rrf_scores.items(), key=lambda item: item[1], reverse=True)
+    selected_names = [name for name, _ in ranked_tables[:limit]]
 
     # Keep graph expansion inside the same scope as the ranked candidates.
     eligible = {
@@ -606,7 +661,8 @@ async def retrieve_schema(
 
     top_facts = {
         name for name in selected_names[:6]
-        if cache.tables[name].kind == "table" and name not in cache.base_to_views
+        if cache.tables[name].kind == "table"
+        and (cache.tables[name].row_count is None or cache.tables[name].row_count > 0)
     }
     # Reserve some room for labels of the highest-ranked fact tables.
     master_cap = min(4 if limit <= 10 else 8, max(0, limit - 2))
@@ -638,15 +694,25 @@ async def retrieve_schema(
         if n in cache.tables
     ]
 
-    confidence = min(1.0, top_score * 8.0)
+    # Ranking evidence, expressed as a saturating score rather than a calibrated probability.
+    confidence = top_score / (top_score + 0.25)
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+    logger.info(
+        "[STAGE:retrieval] tables=%s top_scores=%s examples=%d confidence=%.3f latency_ms=%d",
+        [rt.table.table_name for rt in retrieved],
+        [(rt.table.table_name, round(rt.score, 4), rt.evidence[:2]) for rt in retrieved[:5]],
+        len(scored_examples),
+        confidence,
+        latency_ms,
+    )
     return RetrievalResult(
         tables=retrieved,
         join_instructions=join_instructions,
         join_sql_clauses=join_sql_clauses,
-        examples=scored_examples[:5],
+        examples=[example for example in scored_examples if set(example.tables).issubset(final_names)][:2],
         confidence=confidence,
         needs_clarification=False,
-        latency_ms=int((time.perf_counter() - t0) * 1000),
+        latency_ms=latency_ms,
     )
 
 
@@ -674,7 +740,7 @@ async def fetch_top_golden_examples(
                     vec_lit,
                     limit,
                 )
-                return [
+                examples = [
                     CatalogExample(
                         question=r["question"],
                         sql=r["sql"],
@@ -683,6 +749,12 @@ async def fetch_top_golden_examples(
                     )
                     for r in rows
                 ]
+                logger.info(
+                    "[STAGE:few_shot] count=%d top=%s",
+                    len(examples),
+                    [(e.question[:60], round(e.score, 3)) for e in examples],
+                )
+                return examples
         except Exception:
             pass
 

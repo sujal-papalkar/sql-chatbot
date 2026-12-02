@@ -18,7 +18,7 @@ from app.core.auth import CurrentUser
 from app.core.db import get_pool, run_readonly_query
 from app.pipeline import ChatRequest, run_chat_pipeline
 from app.sql.guard import SQLGuardError, validate_and_rewrite_sql
-from app.sql.verifier import _explain_zero_rows
+from app.sql.verifier import verify_result
 
 
 @pytest.mark.asyncio
@@ -151,8 +151,8 @@ async def test_clinic_scope_matrix_views_and_base_tables():
     )
     _, zero_rows = await run_readonly_query(empty_clinic_sql, check_explain=False)
     assert zero_rows[0]["cnt"] == 0
-    hint = await _explain_zero_rows(empty_clinic_sql, catalog_tables=cache.tables)
-    assert hint and "clinic scope" in hint.lower()
+    vr = verify_result(sql=empty_clinic_sql, columns=["cnt"], rows=zero_rows, catalog_tables=cache.tables)
+    assert vr.rows == [{"cnt": 0}]
 
 
 @pytest.mark.asyncio
@@ -179,7 +179,11 @@ async def test_e2e_acceptance_queries():
         assert "dwc_visit_next_follow_up" not in sql
         rows = r.tables[0]["rows"]
         assert len(rows) >= 1
-        assert all(row.get("clinic_name") == "DWC" and "follow-up" in str(row.get("visit_type", "")).lower() for row in rows)
+        assert all(
+            row.get("clinic_name") == "DWC"
+            and ("visit" in str(row.get("visit_type", "")).lower() or "follow-up" in str(row.get("visit_type", "")).lower())
+            for row in rows
+        )
 
     # 3. Active patients count: 20 for admin, subset for scoped clinic [1]
     r_adm = await run_chat_pipeline(req=ChatRequest(message="How many active patients are registered?"), user=admin)

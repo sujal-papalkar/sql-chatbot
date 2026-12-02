@@ -195,7 +195,11 @@ async def classify_intent(
     turn_lines = []
     for t in state.turns[-6:]:
         role_lbl = "User" if t.role == "user" else "Assistant"
-        snippet = t.text_tokenized[:300]
+        snippet = (
+            t.text_tokenized[:300]
+            if t.role == "user"
+            else "Previous turn failed." if t.error else f"Previous turn returned {t.row_count} rows."
+        )
         if t.standalone_question and t.role == "user":
             snippet = f"{snippet} [standalone: {t.standalone_question}]"
         turn_lines.append(f"{role_lbl}: {snippet}")
@@ -209,7 +213,7 @@ async def classify_intent(
 
     user_prompt = (
         f"Recent Conversation:\n" + ("\n".join(turn_lines) if turn_lines else "(none)") + "\n\n"
-        f"Current Active Filters: {state.carried_filters.model_dump_json()}\n"
+        f"Current Active Filters: {state.carried_filters.model_dump_json(exclude={'patient_reg', 'patient_id'})}\n"
         f"Noise Analysis: score={noise_rep.noise_score}, near_known={noise_rep.near_known_tokens}, unknown={noise_rep.unknown_tokens}, transliteration={noise_rep.is_transliteration}\n"
         f"{clarification_context}\nLatest User Message: {safe_message}"
     )

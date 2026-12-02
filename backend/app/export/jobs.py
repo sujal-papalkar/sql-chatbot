@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from app.core.auth import conversation_scope_matches
 from app.core.config import settings
 from app.core.db import get_pool
 from app.export.excel import generate_excel_file
@@ -108,20 +109,28 @@ async def run_export_job_task(
             )
 
 
-async def get_export_job(job_id: uuid.UUID, user_id: str) -> dict[str, Any] | None:
+async def get_export_job(
+    job_id: uuid.UUID, user_id: str, *, role: str | None = None, allowed_clinic_ids: list[int] | None = None,
+) -> dict[str, Any] | None:
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, user_id, conversation_id, turn_id, format, status, file_path, file_name, error, created_at, finished_at
-            FROM chatbot.export_jobs
-            WHERE id = $1;
+            SELECT e.id, e.user_id, e.conversation_id, e.turn_id, e.format, e.status, e.file_path,
+                   e.file_name, e.error, e.created_at, e.finished_at, c.authorized_clinic_ids, c.role
+            FROM chatbot.export_jobs e JOIN chatbot.conversations c ON c.id = e.conversation_id
+            WHERE e.id = $1;
             """,
             job_id,
         )
     if row is None:
         return None
-    if str(row["user_id"]) != str(user_id):
+    if str(row["user_id"]) != str(user_id) or (
+        role is not None and (
+            str(row["role"]).lower().replace("_", "") != role.lower().replace("_", "")
+            or not conversation_scope_matches(row["authorized_clinic_ids"], allowed_clinic_ids)
+        )
+    ):
         raise PermissionError("Export job does not belong to the authenticated user.")
 
     data = dict(row)

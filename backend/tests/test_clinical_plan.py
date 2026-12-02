@@ -128,3 +128,22 @@ def test_scheduled_period_and_recorded_date_do_not_cross():
     assert "v.visit_date < CURRENT_DATE + 1" in visits.compile(table).sql
     assert schedule.period == "upcoming"
     assert schedule.compile(table) is None
+
+
+
+def test_dwc_and_rac_share_a_statement_shape_with_separate_bound_values():
+    dwc = parse_visit_plan("Count recorded visits in DWC today")
+    rac = parse_visit_plan("Count recorded visits in RAC today")
+    table = catalog_table(
+        "v_visit_all", ["visit_id", "patient_id", "clinic_id", "visit_date", "clinic_name"], kind="view",
+    )
+    dwc_query = dwc.compile(table, bind_values=True)
+    rac_query = rac.compile(table, bind_values=True)
+    assert dwc_query.sql == rac_query.sql
+    assert "v.clinic_name = $1" in dwc_query.sql
+    assert dwc_query._parameters == ("DWC",)
+    assert rac_query._parameters == ("RAC",)
+    guarded = validate_and_rewrite_sql(
+        dwc_query.sql, role="doctor", catalog_tables={"v_visit_all": table}, one_to_many_tables=set(),
+    )
+    assert "v.clinic_name = $1" in guarded

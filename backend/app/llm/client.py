@@ -17,6 +17,7 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpe
 from pydantic import BaseModel
 
 from app.core.config import settings
+from app.core.logger import sanitize_for_log
 from app.llm.prompts import PROMPT_VERSION
 
 logger = logging.getLogger("sql_chatbot.llm")
@@ -85,6 +86,14 @@ class LLMClient:
         model = self.model_for_task(task)
         last_exc: Exception | None = None
         t0 = time.perf_counter()
+        if settings.app_env.lower() == "dev":
+            logger.info(
+                "[STAGE:llm_context] task=%s model=%s system_prompt=%s user_prompt=%s",
+                task,
+                model,
+                sanitize_for_log(system_prompt, max_len=1500),
+                sanitize_for_log(user_prompt, max_len=2500),
+            )
 
         for attempt in range(3):
             try:
@@ -114,6 +123,10 @@ class LLMClient:
                     total_tokens=tt,
                     cost_usd=calculate_cost(model, pt, ct),
                     latency_ms=int((time.perf_counter() - t0) * 1000),
+                )
+                logger.info(
+                    "[STAGE:llm_usage] task=%s model=%s prompt_tokens=%d completion_tokens=%d total_tokens=%d cost_usd=%s latency_ms=%d",
+                    task, model, pt, ct, tt, meta.cost_usd, meta.latency_ms,
                 )
                 return parsed, meta
             except (RateLimitError, APITimeoutError, APIConnectionError) as exc:

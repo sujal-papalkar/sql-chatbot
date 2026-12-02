@@ -5,35 +5,40 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
 
 from fastapi import BackgroundTasks, HTTPException
 from pydantic import BaseModel, Field
 
 from app.answer.composer import compose_answer
-from app.catalog.linking import link_spans, record_learned_confirmation
-from app.catalog.models import BuiltPrompt
+from app.catalog.linking import LinkingOutcome, link_spans, record_learned_confirmation
+from app.catalog.models import BuiltPrompt, CatalogExample, RetrievalResult
 from app.catalog.prompt_builder import build_schema_prompt
+from app.catalog.requirements import Coverage, cover_query_sections
 from app.catalog.retrieval import (
     _ensure_cache_loaded,
-    fetch_top_golden_examples,
     retrieve_schema,
 )
-from app.catalog.snapshot import get_catalog_version
 from app.conversation.intent import classify_intent, make_query_clarification
 from app.conversation.models import PendingAction, PendingOption, Turn
+from app.conversation.noise import NoiseReport
 from app.conversation.patient_resolver import resolve_patients_before_sql
 from app.conversation.repo import ConversationRepo
 from app.core.auth import CurrentUser
 from app.core.config import settings
-from app.core.errors import PipelineError, RepairExhausted
+from app.core.errors import PipelineError
+from app.core.logger import configure_logging, get_request_id, sanitize_for_log, set_request_id
 from app.core.rate_limit import rate_limiter
 from app.export.jobs import create_export_job, run_export_job_task
 from app.llm.client import LLMCallMeta
-from app.llm.schemas import CarriedFilters, SQLQueryItem
+from app.llm.schemas import CarriedFilters, IntentResult, PlannerOutput, SQLGenerationResult, SQLQueryItem, SubQuestionItem
 from app.pii.vault import PIIVaultStore
 from app.sql.clinical_plan import (
     DiagnosisQueryPlan,
@@ -43,12 +48,11 @@ from app.sql.clinical_plan import (
     parse_patient_plan,
     parse_visit_plan,
 )
-from app.sql.complexity import is_complex_question
 from app.sql.executor import ExecutedQueryResult, guard_repair_execute_verify
 from app.sql.generator import (
     generate_sql_structured,
-    plan_complex_question,
     prune_schema_candidates,
+    remember_validated_sql,
 )
 
 logger = logging.getLogger("sql_chatbot.pipeline")
@@ -77,46 +81,105 @@ class ChatResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
-_known_names_cache: tuple[str, set[str]] = ("", set())
+async def _get_known_names(cache: Any, message: str) -> set[str]:
+    from app.core.db import get_readonly_pool
 
+    root = cache.tables.get(cache.patient_root.rsplit(".", 1)[-1].lower())
+    if root is None:
+        return set()
+    tokens = list(dict.fromkeys(re.findall(r"[^\W\d_]{2,}", message.lower())))[:80]
+    names = [column.column_name for column in root.columns if column.role == "name_part"]
+    if not tokens or not names:
+        return set()
 
-async def _get_known_names(catalog_ver: str, patient_root: str) -> set[str]:
-    global _known_names_cache
-    if _known_names_cache[0] == catalog_ver and _known_names_cache[1]:
-        return _known_names_cache[1]
-    from app.core.db import get_pool, get_readonly_pool
-    names: set[str] = set()
+    def quote(identifier: str) -> str:
+        return '"' + identifier.replace('"', '""') + '"'
+
+    source = f"{quote(root.schema_name)}.{quote(root.table_name)}"
+    name_values = ", ".join(f"(lower(p.{quote(column)}))" for column in names)
     try:
-        root_base = patient_root.split(".")[-1].lower()
-        cat_pool = await get_pool()
-        async with cat_pool.acquire() as cat_conn:
-            t_meta = await cat_conn.fetchrow(
-                "SELECT schema_name, is_active_col FROM chatbot.catalog_tables WHERE table_name = $1 LIMIT 1;",
-                root_base,
+        pool = await get_readonly_pool()
+        async with pool.acquire() as conn:
+            # Return only tokens already supplied by this user. Never load other patients' names.
+            rows = await conn.fetch(
+                f"SELECT DISTINCT candidate.token FROM {source} p "
+                f"CROSS JOIN LATERAL (VALUES {name_values}) candidate(token) "
+                "WHERE candidate.token = ANY($1::text[]);",
+                tokens,
             )
-            name_cols = await cat_conn.fetch(
-                "SELECT column_name FROM chatbot.catalog_columns WHERE table_name = $1 AND role = 'name_part';",
-                root_base,
-            )
-        cols = [str(r["column_name"]) for r in name_cols]
-        if not cols:
-            return names
-        schema_name = str(t_meta["schema_name"]) if t_meta else "public"
-        tbl = f"{schema_name}.{root_base}" if "." not in patient_root else patient_root
-        where_sql = "WHERE is_active = TRUE" if (t_meta and t_meta["is_active_col"]) else ""
-        ro_pool = await get_readonly_pool()
-        async with ro_pool.acquire() as ro_conn:
-            rows = await ro_conn.fetch(f"SELECT {', '.join(cols)} FROM {tbl} {where_sql};")
-        for r in rows:
-            for col in cols:
-                v = (r[col] or "").strip().lower()
-                if len(v) >= 2:
-                    names.add(v)
-        if names:
-            _known_names_cache = (catalog_ver, names)
+        return {row["token"] for row in rows}
     except Exception as exc:
-        logger.warning("Failed to load known patient names: %s", exc, exc_info=True)
-    return names
+        logger.warning("Patient name masking lookup failed: %s", type(exc).__name__)
+        return set()
+
+
+ClinicalPlan = PatientQueryPlan | VisitQueryPlan | DiagnosisQueryPlan
+IntentContext = tuple[IntentResult, PendingOption | None, LLMCallMeta | None, NoiseReport | None]
+
+
+async def _clinic_directory(cache: Any, question: str, state: Any):
+    """Resolve clinic names only for questions that can use the typed patient route."""
+    text = question.casefold()
+    if not re.search(r"\b(?:in|at|across|about|for|by|per)\b", text):
+        return None, set()
+    if not re.search(r"\bpatients?\b", text) and not state.resolved_entities.get("patient_query_plan"):
+        return None, set()
+    root = cache.tables.get(cache.patient_root)
+    if root is None:
+        return None, set()
+    clinic_columns = {column.column_name for column in root.columns if column.role == "clinic_ref"}
+    relationships = [
+        fk for fk in cache.fks if fk.src_table == root.table_name and fk.src_column in clinic_columns
+        and (lookup := cache.tables.get(fk.dst_table)) is not None and lookup.kind in {"lookup", "master"}
+    ]
+    if len(relationships) != 1:
+        return None, set()
+    relation = relationships[0]
+    lookup = cache.tables[relation.dst_table]
+    if not any(column.column_name == relation.dst_column and column.is_pk for column in lookup.columns):
+        return None, set()
+    labels = [c.column_name for c in lookup.columns if c.role == "label" and not c.is_sensitive and "name" in c.column_name]
+    if len(labels) != 1:
+        return None, set()
+    name = labels[0]
+    if not all(re.fullmatch(r"[a-z_][a-z0-9_]*", ident) for ident in (lookup.schema_name, lookup.table_name, name)):
+        return None, set()
+    from app.core.db import run_readonly_query
+    active = " AND is_active IS TRUE" if lookup.is_active_col else ""
+    try:
+        _, rows = await run_readonly_query(
+            f'SELECT DISTINCT LOWER("{name}") AS scope_label FROM "{lookup.schema_name}"."{lookup.table_name}" WHERE "{name}" IS NOT NULL{active} LIMIT 101',
+            check_explain=False,
+        )
+    except Exception:
+        return None, set()
+    if len(rows) >= 101:
+        return None, set()
+    return (lookup, relation, name), {str(row["scope_label"]).strip() for row in rows}
+
+
+def _select_clinical_plan(state: Any, cache: Any, question: str, clinic_source=None, clinic_names=None) -> tuple[ClinicalPlan | None, SQLQueryItem | None]:
+    # Use the last successful result as context for supported follow-ups.
+    previous = state.resolved_entities.get("patient_query_plan")
+    previous_patient = PatientQueryPlan.model_validate(previous) if previous else None
+    previous = state.resolved_entities.get("visit_query_plan")
+    previous_visit = VisitQueryPlan.model_validate(previous) if previous else None
+    pending = state.pending_action
+    awaiting_choice = pending and pending.type != "offer_export" and pending.expires_at > datetime.now(timezone.utc)
+    plan = None
+    if not awaiting_choice:
+        plan = (
+            parse_patient_plan(question, previous_patient, clinic_names=clinic_names)
+            or parse_visit_plan(question, previous_visit)
+            or parse_diagnosis_plan(question)
+        )
+    source = cache.tables.get(plan.table_name) if plan else None
+    if source is None or plan is None:
+        return plan, None
+    if isinstance(plan, (VisitQueryPlan, DiagnosisQueryPlan)):
+        return plan, plan.compile(source, bind_values=True)
+    item = plan.compile(source, clinic_source)
+    return plan, item
 
 
 async def run_chat_pipeline(
@@ -125,50 +188,99 @@ async def run_chat_pipeline(
     user: CurrentUser,
     background_tasks: BackgroundTasks | None = None,
 ) -> ChatResponse:
+    configure_logging()
+    if get_request_id() == "-":
+        set_request_id()
     t_start = time.perf_counter()
     rate_limiter.check(user.user_id)
     repo = ConversationRepo()
     vault = PIIVaultStore()
     state = None
     pii = None
-    safe_message = req.message
+    safe_message = "(question unavailable)"
     snapshot_ver = ""
     user_turn_id = uuid.uuid4()
     asst_turn_id = uuid.uuid4()
 
-    try:
+    class TurnWorkflowState(TypedDict, total=False):
+        response: ChatResponse
+        stage: str
+        plan: ClinicalPlan | None
+        item: SQLQueryItem | None
+        interpreted: IntentContext
+        intent_ms: int
+
+    async def load_context(_: TurnWorkflowState) -> TurnWorkflowState:
+        nonlocal state, snapshot_ver, cache
         state = await repo.get_or_create_conversation(
             conversation_id=req.conversation_id,
             user_id=user.user_id,
             role=user.role,
-            title=req.message[:80],
+            title="Clinical query",
+            allowed_clinic_ids=user.allowed_clinic_ids,
         )
         cache = await _ensure_cache_loaded()
-        extra_non_names = set(cache.synonyms.keys())
-        snapshot_ver = await get_catalog_version()
-        known_names = await _get_known_names(snapshot_ver, cache.patient_root)
-        pii = await vault.load_tokenizer(state.id, known_names=known_names, extra_non_name_words=extra_non_names)
-        safe_message = pii.tokenize_text(req.message)
+        snapshot_ver = cache.version or "unbuilt"
+        return {"stage": "context_loaded"}
 
-        return await _run_chat_pipeline_inner(
-            req=req,
-            user=user,
-            background_tasks=background_tasks,
-            t_start=t_start,
-            repo=repo,
-            vault=vault,
-            state=state,
-            cache=cache,
-            snapshot_ver=snapshot_ver,
-            pii=pii,
-            safe_message=safe_message,
-            user_turn_id=user_turn_id,
-            asst_turn_id=asst_turn_id,
+    async def protect_question(_: TurnWorkflowState) -> TurnWorkflowState:
+        nonlocal pii, safe_message
+        known_names = await _get_known_names(cache, req.message)
+        pii = await vault.load_tokenizer(
+            state.id, known_names=known_names, extra_non_name_words=set(cache.synonyms),
         )
+        safe_message = pii.tokenize_text(req.message)
+        return {"stage": "question_protected"}
+
+    async def route_question(_: TurnWorkflowState) -> TurnWorkflowState:
+        clinic_source, clinic_names = await _clinic_directory(cache, safe_message, state)
+        plan, item = _select_clinical_plan(state, cache, safe_message, clinic_source, clinic_names)
+        return {"plan": plan, "item": item}
+
+    async def interpret_question(_: TurnWorkflowState) -> TurnWorkflowState:
+        started = time.perf_counter()
+        interpreted = await classify_intent(
+            safe_message=safe_message, state=state, raw_token_values=pii.token_to_val,
+            catalog_version=snapshot_ver,
+        )
+        return {"interpreted": interpreted, "intent_ms": int((time.perf_counter() - started) * 1000)}
+
+    async def answer(turn: TurnWorkflowState) -> TurnWorkflowState:
+        response = await _run_chat_pipeline_inner(
+            req=req, user=user, background_tasks=background_tasks, t_start=t_start,
+            repo=repo, vault=vault, state=state, cache=cache, snapshot_ver=snapshot_ver,
+            pii=pii, safe_message=safe_message, user_turn_id=user_turn_id, asst_turn_id=asst_turn_id,
+            plan=turn.get("plan"), item=turn.get("item"), interpreted=turn.get("interpreted"),
+            intent_ms=turn.get("intent_ms", 0),
+        )
+        return {"response": response, "stage": "responded"}
+
+    cache = None
+    try:
+        workflow = StateGraph(TurnWorkflowState)
+        workflow.add_node("load_context", load_context)
+        workflow.add_node("protect_question", protect_question)
+        workflow.add_node("route_question", route_question)
+        workflow.add_node("interpret_question", interpret_question)
+        workflow.add_node("answer", answer)
+        workflow.add_edge(START, "load_context")
+        workflow.add_edge("load_context", "protect_question")
+        workflow.add_edge("protect_question", "route_question")
+        workflow.add_conditional_edges(
+            "route_question", lambda turn: "typed" if turn.get("item") else "interpret",
+            {"typed": "answer", "interpret": "interpret_question"},
+        )
+        workflow.add_edge("interpret_question", "answer")
+        workflow.add_edge("answer", END)
+        with tracing_context(enabled=False):
+            result = await workflow.compile().ainvoke({"stage": "started"})
+        return result["response"]
     except HTTPException:
         raise
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Conversation is unavailable under your current clinic scope.") from exc
     except Exception as exc:
-        logger.exception("Unexpected error in run_chat_pipeline: %s", exc)
+        logger.error("Chat turn failed [%s]: %s", asst_turn_id, type(exc).__name__)
         err_msg = "Something went wrong, please retry."
         conv_id = state.id if state is not None else (req.conversation_id or uuid.uuid4())
         if state is not None:
@@ -177,7 +289,7 @@ async def run_chat_pipeline(
                     repo, vault, pii, conv_id, user_turn_id, asst_turn_id,
                     safe_message, "error", safe_message, err_msg, [], CarriedFilters(),
                     {}, [], snapshot_ver, t_start, user.user_id,
-                    clear_pending=True, error=str(exc)[:500],
+                    clear_pending=True, error=type(exc).__name__,
                 )
             except Exception:
                 logger.exception("Failed to persist error turn for conversation %s", conv_id)
@@ -207,26 +319,16 @@ async def _run_chat_pipeline_inner(
     safe_message: str,
     user_turn_id: uuid.UUID,
     asst_turn_id: uuid.UUID,
+    plan: ClinicalPlan | None,
+    item: SQLQueryItem | None,
+    interpreted: IntentContext | None,
+    intent_ms: int,
 ) -> ChatResponse:
     step_timings: dict[str, int] = {}
     llm_metas: list[LLMCallMeta] = []
 
-    # Use the last successful result as context for supported follow-ups.
-    previous = state.resolved_entities.get("patient_query_plan")
-    previous_patient = PatientQueryPlan.model_validate(previous) if previous else None
-    previous = state.resolved_entities.get("visit_query_plan")
-    previous_visit = VisitQueryPlan.model_validate(previous) if previous else None
     pending = state.pending_action
     awaiting_choice = pending and pending.type != "offer_export" and pending.expires_at > datetime.now(timezone.utc)
-    plan = None
-    if not awaiting_choice:
-        plan = (
-            parse_patient_plan(safe_message, previous_patient)
-            or parse_visit_plan(safe_message, previous_visit)
-            or parse_diagnosis_plan(safe_message)
-        )
-    source = cache.tables.get(plan.table_name) if plan else None
-    item = plan.compile(source) if plan and source else None
     if item and plan:
         try:
             result = await guard_repair_execute_verify(
@@ -294,22 +396,27 @@ async def _run_chat_pipeline_inner(
             elapsed_ms=int((time.perf_counter() - t_start) * 1000),
         )
 
-    # 2 & 3. Intent + Noise + Normalization step
-    t0 = time.perf_counter()
-    intent_res, resolved_opt, intent_meta, noise_rep = await classify_intent(
-        safe_message=safe_message,
-        state=state,
-        raw_token_values=pii.token_to_val,
-        catalog_version=snapshot_ver,
-    )
+    if interpreted is None:
+        raise RuntimeError("The workflow did not provide intent for the question.")
+    intent_res, resolved_opt, intent_meta, noise_rep = interpreted
     if intent_meta:
         llm_metas.append(intent_meta)
-    step_timings["intent_ms"] = int((time.perf_counter() - t0) * 1000)
+    step_timings["intent_ms"] = intent_ms
 
     standalone_q = intent_res.standalone_question or safe_message
     norm_q = intent_res.normalized_question or standalone_q
     effective_q = norm_q
     filters = intent_res.carried_filters
+    logger.info(
+        "[STAGE:intent] intent=%s lang=%s parts=%d count_target=%s spans=%s filters=%s intent_ms=%d",
+        intent_res.intent,
+        intent_res.language,
+        intent_res.parts,
+        intent_res.count_target,
+        [(s.raw, s.normalized, s.kind, s.match_scope) for s in intent_res.spans],
+        filters.model_dump(exclude_none=True),
+        step_timings.get("intent_ms", 0),
+    )
     clarification_answers: dict[str, str] = {}
     clarification_question_ref = ""
     active_query_clarification = pending if awaiting_choice and pending.type == "clarify_query" else None
@@ -420,15 +527,19 @@ async def _run_chat_pipeline_inner(
     # 5. Deterministic patient resolution
     t0 = time.perf_counter()
     resolved_block: str | None = None
+    # Only the identity resolver or an explicit selection may establish the current patient.
+    filters.patient_id = None
+    filters.patient_reg = None
+    explicit_patient = bool(re.search(r"<(?:PERSON|REG_ID)_\d+>", safe_message))
     if resolved_opt and "patient_id" in resolved_opt.meta:
         pid = int(resolved_opt.meta["patient_id"])
-        resolved_block = f"RESOLVED PATIENTS: {resolved_opt.value} (id={pid})"
+        resolved_block = f"RESOLVED PATIENTS: id={pid}"
         filters.patient_id = pid
         filters.patient_reg = resolved_opt.value
     else:
-        pat_res = await resolve_patients_before_sql(pii, safe_message)
+        pat_res = await resolve_patients_before_sql(pii, safe_message, allowed_clinic_ids=user.allowed_clinic_ids)
         if not pat_res.resolved_block and not pat_res.clarification_message and effective_q != safe_message:
-            pat_res = await resolve_patients_before_sql(pii, effective_q)
+            pat_res = await resolve_patients_before_sql(pii, effective_q, allowed_clinic_ids=user.allowed_clinic_ids)
         if pat_res.clarification_message:
             pending = (
                 PendingAction(
@@ -465,9 +576,8 @@ async def _run_chat_pipeline_inner(
                 filters.patient_reg = pat_res.resolved_regs[0]
             if pat_res.resolved_clinic and not filters.clinic:
                 filters.clinic = pat_res.resolved_clinic
-        elif not resolved_block and intent_res.intent == "follow_up" and state.carried_filters.patient_id:
-            reg = state.carried_filters.patient_reg or str(state.carried_filters.patient_id)
-            resolved_block = f"RESOLVED PATIENTS: {reg} (id={state.carried_filters.patient_id})"
+        elif not resolved_block and not explicit_patient and intent_res.intent == "follow_up" and state.carried_filters.patient_id:
+            resolved_block = f"RESOLVED PATIENTS: id={state.carried_filters.patient_id}"
             filters.patient_id = state.carried_filters.patient_id
             filters.patient_reg = state.carried_filters.patient_reg
             if not filters.clinic and state.carried_filters.clinic:
@@ -478,11 +588,28 @@ async def _run_chat_pipeline_inner(
     unknown_or_near = []
     if noise_rep:
         unknown_or_near = list(noise_rep.unknown_tokens) + [r for r, _ in noise_rep.near_known_tokens]
-    link_out = await link_spans(
-        spans=intent_res.spans,
-        unknown_or_near_tokens=unknown_or_near,
-        catalog_version=snapshot_ver,
-    )
+    class EntityWorkflowState(TypedDict, total=False):
+        outcome: LinkingOutcome
+        ambiguous: bool
+
+    async def link_entities(_: EntityWorkflowState) -> EntityWorkflowState:
+        return {"outcome": await link_spans(
+            spans=intent_res.spans,
+            unknown_or_near_tokens=unknown_or_near,
+            catalog_version=snapshot_ver,
+        )}
+
+    async def assess_links(linked: EntityWorkflowState) -> EntityWorkflowState:
+        return {"ambiguous": linked["outcome"].status == "ambiguous"}
+
+    entity_workflow = StateGraph(EntityWorkflowState)
+    entity_workflow.add_node("link_entities", link_entities)
+    entity_workflow.add_node("assess_links", assess_links)
+    entity_workflow.add_edge(START, "link_entities")
+    entity_workflow.add_edge("link_entities", "assess_links")
+    entity_workflow.add_edge("assess_links", END)
+    linked = await entity_workflow.compile().ainvoke({"ambiguous": False})
+    link_out = linked["outcome"]
     pipeline_trace: dict[str, Any] = {
         "noise": {
             "score": noise_rep.noise_score if noise_rep else 0.0,
@@ -492,7 +619,7 @@ async def _run_chat_pipeline_inner(
         "vector_disabled": link_out.vector_disabled,
     }
 
-    if link_out.status == "ambiguous":
+    if linked["ambiguous"]:
         opts = [
             PendingOption(
                 label=f"{o.value} ({o.entity_type})",
@@ -535,29 +662,118 @@ async def _run_chat_pipeline_inner(
     ]
     unresolved_terms_lines = [ut for ut, _ in link_out.unresolved_terms]
     linked_tables = [lk.target_table for lk in link_out.resolved_values] + link_out.schema_evidence_tables
+    required_fields = {
+        (link.target_table, link.target_column) for link in link_out.resolved_values
+        if link.target_column
+    }
     interpretation_str = None
     if link_out.resolved_values or norm_q.lower() != safe_message.lower():
         matches_desc = ", ".join(f"{lk.resolved_value} (matched from '{lk.raw}')" for lk in link_out.resolved_values)
         interpretation_str = f"Interpreted as: {pii.detokenize_text(norm_q)}" + (f" [{matches_desc}]" if matches_desc else "")
 
-    # 6. Hybrid Schema Retrieval using normalized + raw question + linked evidence (A5, B5)
-    t0 = time.perf_counter()
-    retrieval = await retrieve_schema(
-        effective_q,
-        carried_filters=filters,
-        raw_question=f"{safe_message} {clarification_question_ref}".strip(),
-        extra_evidence_tables=linked_tables,
+    from app.catalog.retrieval import detect_explicit_scope, detect_record_scope, get_scoped_tables
+
+    _clinic_or_scope_explicit = detect_explicit_scope(f"{effective_q} {safe_message}", cache, filters)
+    _record_scope = detect_record_scope(f"{effective_q} {safe_message}")
+    scoped_tables = get_scoped_tables(cache)
+    original_question = f"{safe_message} {clarification_question_ref}".strip()
+    all_unresolved = bool(link_out.unresolved_terms) and not link_out.resolved_values and not link_out.schema_concepts
+    group_terms = [
+        (concept, [(candidate.target_table, candidate.target_column, candidate.value) for candidate in candidates])
+        for concept, candidates in link_out.group_terms
+    ]
+
+    explicit_parts = [
+        SubQuestionItem(id=str(index), question=section.standalone_question.strip())
+        for index, section in enumerate(intent_res.sections[:4], 1)
+        if section.standalone_question.strip()
+    ]
+    prior_plan = (
+        PlannerOutput(sub_questions=explicit_parts)
+        if intent_res.independent_sections and len(explicit_parts) > 1
+        and not group_terms and not clarification_question_ref else None
     )
-    step_timings["retrieval_ms"] = int((time.perf_counter() - t0) * 1000)
+    eligible_catalog = {
+        name: table for name, table in cache.tables.items()
+        if table.kind != "security" and (scoped_tables is None or name in scoped_tables)
+    }
+
+    class SchemaWorkflowState(TypedDict, total=False):
+        retrieval: RetrievalResult
+        needs_clarification: bool
+        prompt: BuiltPrompt
+        examples: list[CatalogExample]
+        coverage: Coverage
+
+    async def retrieve_context(_: SchemaWorkflowState) -> SchemaWorkflowState:
+        started = time.perf_counter()
+        selected = await retrieve_schema(
+            effective_q, carried_filters=filters, raw_question=original_question,
+            extra_evidence_tables=linked_tables,
+        )
+        step_timings["retrieval_ms"] = int((time.perf_counter() - started) * 1000)
+        ranked, coverage = cover_query_sections(selected, intent_res.sections[:4], eligible_catalog, cache.view_sources)
+        return {"retrieval": ranked, "coverage": coverage}
+
+    async def check_context(context: SchemaWorkflowState) -> SchemaWorkflowState:
+        selected = context["retrieval"]
+        needs_clarification = selected.needs_clarification and not context["coverage"].table_pins and not group_terms and (
+            not intent_res.spans or all_unresolved
+        )
+        return {"needs_clarification": needs_clarification}
+
+    async def resolve_joins(context: SchemaWorkflowState) -> SchemaWorkflowState:
+        selected, meta = await prune_schema_candidates(
+            original_question=original_question, normalized_question=effective_q,
+            required_tables=tuple(dict.fromkeys([*sorted({table for table, _ in required_fields}), *context["coverage"].table_pins])),
+            retrieval=context["retrieval"], max_tables=8, fks=cache.fks,
+            patient_root=cache.patient_root,
+            catalog_tables=eligible_catalog,
+            base_to_views=cache.base_to_views,
+        )
+        if meta:
+            llm_metas.append(meta)
+        return {"retrieval": selected}
+
+    async def build_context(context: SchemaWorkflowState) -> SchemaWorkflowState:
+        selected = {entry.table.table_name for entry in context["retrieval"].tables}
+        examples = [
+            example for example in context["retrieval"].examples
+            if example.tables and set(example.tables).issubset(selected)
+        ][:2]
+        prompt = build_schema_prompt(
+            effective_q, context["retrieval"], resolved_values=resolved_values_lines,
+            unresolved_terms=unresolved_terms_lines, base_to_views=cache.base_to_views,
+            clinic_or_scope_explicit=_clinic_or_scope_explicit, record_scope=_record_scope,
+            group_terms=group_terms, required_fields=required_fields | set(context["coverage"].field_pins),
+        )
+        return {"prompt": prompt, "examples": examples}
+
+    schema_workflow = StateGraph(SchemaWorkflowState)
+    schema_workflow.add_node("retrieve", retrieve_context)
+    schema_workflow.add_node("check_context", check_context)
+    schema_workflow.add_node("resolve_joins", resolve_joins)
+    schema_workflow.add_node("build_context", build_context)
+    schema_workflow.add_edge(START, "retrieve")
+    schema_workflow.add_edge("retrieve", "check_context")
+    schema_workflow.add_conditional_edges(
+        "check_context", lambda context: "clarify" if context["needs_clarification"] else "continue",
+        {"clarify": END, "continue": "resolve_joins"},
+    )
+    schema_workflow.add_edge("resolve_joins", "build_context")
+    schema_workflow.add_edge("build_context", END)
+    context = await schema_workflow.compile().ainvoke({"needs_clarification": False})
+    retrieval = context["retrieval"]
     pipeline_trace["retrieval"] = {
         "tables": [{"table": rt.table.table_name, "row_count": rt.table.row_count} for rt in retrieval.tables],
         "confidence": retrieval.confidence,
         "needs_clarification": retrieval.needs_clarification,
+        "requirement_tables": list(context["coverage"].table_pins),
+        "missing_requirements": list(context["coverage"].missing),
     }
 
-    # B3: Stop before SQL ONLY when retrieval confidence is below threshold AND every substantive span is unresolved
-    all_unresolved = bool(link_out.unresolved_terms) and not link_out.resolved_values and not link_out.schema_concepts
-    if retrieval.needs_clarification and not link_out.group_terms and (not intent_res.spans or all_unresolved):
+
+    if context["needs_clarification"]:
         opts = [PendingOption(label=o, value=o) for o in retrieval.clarification_options]
         pending = PendingAction(
             type="clarify_table",
@@ -583,118 +799,106 @@ async def _run_chat_pipeline_inner(
             elapsed_ms=int((time.perf_counter() - t_start) * 1000),
         )
 
-    from app.catalog.retrieval import detect_explicit_scope, detect_record_scope, get_scoped_tables
-    _clinic_or_scope_explicit = detect_explicit_scope(f"{effective_q} {safe_message}", cache, filters)
-    _record_scope = detect_record_scope(f"{effective_q} {safe_message}")
-
-    # The pruner chooses candidate endpoints. The backend restores their join paths.
-    scoped_tables = get_scoped_tables(cache)
-    retrieval, pruner_meta = await prune_schema_candidates(
-        original_question=f"{safe_message} {clarification_question_ref}".strip(),
-        normalized_question=effective_q,
-        retrieval=retrieval,
-        max_tables=8,
-        fks=cache.fks,
-        patient_root=cache.patient_root,
-        catalog_tables={
-            name: table for name, table in cache.tables.items()
-            if scoped_tables is None or name in scoped_tables
-        },
-    )
-    if pruner_meta:
-        llm_metas.append(pruner_meta)
-
-    # Task 4: Fetch top-3 semantically closest verified golden SQL examples
-    top_golden = []
-    if (settings.openai_api_key or "").strip():
-        try:
-            from app.llm.client import llm_client
-            q_emb_ex = await asyncio.wait_for(llm_client.embed_text_cached(effective_q), timeout=2.5)
-            top_golden = await fetch_top_golden_examples(q_emb_ex, limit=3)
-        except Exception:
-            top_golden = []
-
-    group_terms = [
-        (concept, [(candidate.target_table, candidate.target_column, candidate.value) for candidate in candidates])
-        for concept, candidates in link_out.group_terms
-    ]
-    built_prompt = build_schema_prompt(
-        effective_q,
-        retrieval,
-        resolved_values=resolved_values_lines,
-        unresolved_terms=unresolved_terms_lines,
-        base_to_views=cache.base_to_views,
-        clinic_or_scope_explicit=_clinic_or_scope_explicit,
-        record_scope=_record_scope,
-        group_terms=group_terms,
-    )
+    built_prompt = context["prompt"]
+    top_golden = context["examples"]
 
     pipeline_trace["schema_context"] = {
         "tables": built_prompt.included_tables,
         "tokens": built_prompt.token_count,
         "dropped_for_budget": built_prompt.dropped_for_budget,
     }
+    logger.info(
+        "[STAGE:prompt_context] tables=%s tokens=%d dropped=%d",
+        built_prompt.included_tables,
+        built_prompt.token_count,
+        len(built_prompt.dropped_for_budget),
+    )
+    if settings.app_env.lower() == "dev":
+        logger.debug("[STAGE:prompt_context_dev] schema=%s", sanitize_for_log(built_prompt.schema_text, max_len=4000))
 
     # 7 & 8. SQL Generation + Guard/Repair/Execute/Verify wrapped in B4 error boundary
     exec_results: list[ExecutedQueryResult] = []
     query_items: list[tuple[SQLQueryItem, Any, str]] = []
     incomplete_parts: list[str] = []
     failed_parts: list[str] = []
-    is_complex = (
-        not clarification_question_ref and not group_terms
-        and intent_res.parts > 1
-        and is_complex_question(effective_q, retrieval, intent_parts=intent_res.parts)
-    )
-    try:
-        t0 = time.perf_counter()
-        if is_complex:
-            plan, p_meta = await plan_complex_question(effective_q, built_prompt)
-            llm_metas.append(p_meta)
+    cache_candidate = None
+    cache_scope = f"{user.user_id}:{user.role}:{state.id}:{sorted(user.allowed_clinic_ids or [])}"
+    is_complex = prior_plan is not None
+    class GenerationState(TypedDict, total=False):
+        split: bool
+        plan: PlannerOutput
+        result: SQLGenerationResult
+        fallback: bool
 
-            is_complex = bool(plan.sub_questions) and not any(sq.depends_on for sq in plan.sub_questions)
+    async def select_plan(_: GenerationState) -> GenerationState:
+        if not is_complex:
+            return {"split": False}
+        return {"split": True, "plan": prior_plan}
 
-        if is_complex:
-            async def _gen_sub(sq_text: str):
-                sub_ret = await retrieve_schema(sq_text, carried_filters=filters)
-                sub_prompt = build_schema_prompt(
-                    sq_text, sub_ret,
-                    resolved_values=resolved_values_lines,
-                    unresolved_terms=unresolved_terms_lines,
-                    base_to_views=cache.base_to_views,
-                    clinic_or_scope_explicit=_clinic_or_scope_explicit,
-                    record_scope=detect_record_scope(sq_text) or _record_scope,
-                    group_terms=group_terms,
-                )
-                gen, g_meta, _ = await generate_sql_structured(
-                    standalone_question=sq_text,
-                    built_prompt=sub_prompt,
-                    carried_filters=filters,
-                    resolved_block=resolved_block,
-                    snapshot_version=snapshot_ver,
-                )
-                return gen, g_meta, sub_prompt, sq_text
-
-            sub_results = await asyncio.gather(
-                *[_gen_sub(sq.question) for sq in plan.sub_questions], return_exceptions=True,
+    async def generate_parts(state: GenerationState) -> GenerationState:
+        plan = state["plan"]
+        async def _gen_sub(sq_text: str):
+            sub_ret = await retrieve_schema(sq_text, carried_filters=filters)
+            sub_prompt = build_schema_prompt(
+                sq_text, sub_ret,
+                resolved_values=resolved_values_lines,
+                unresolved_terms=unresolved_terms_lines,
+                base_to_views=cache.base_to_views,
+                clinic_or_scope_explicit=_clinic_or_scope_explicit,
+                record_scope=detect_record_scope(sq_text) or _record_scope,
+                group_terms=group_terms,
             )
-            for sub_question, sub_result in zip(plan.sub_questions, sub_results, strict=True):
-                if isinstance(sub_result, asyncio.CancelledError):
-                    raise sub_result
-                if isinstance(sub_result, Exception):
-                    logger.warning("Could not generate SQL for a planned part", exc_info=sub_result)
-                    failed_parts.append(sub_question.question)
-                    continue
-                gen, g_meta, sub_p, sq_text = sub_result
-                if g_meta:
-                    llm_metas.append(g_meta)
-                if gen.status != "ok" or not gen.queries:
-                    incomplete_parts.append(gen.clarification_question or sq_text)
-                    continue
-                for qi in gen.queries:
-                    query_items.append((qi, sub_p, sq_text))
-        if not is_complex or (not query_items and incomplete_parts):
-            incomplete_parts.clear()
-            gen_res, g_meta, _ = await generate_sql_structured(
+            gen, g_meta, _ = await generate_sql_structured(
+                standalone_question=sq_text,
+                built_prompt=sub_prompt,
+                carried_filters=filters,
+                resolved_block=resolved_block,
+                snapshot_version=snapshot_ver,
+            )
+            return gen, g_meta, sub_prompt, sq_text
+
+        sub_results = await asyncio.gather(
+            *[_gen_sub(sq.question) for sq in plan.sub_questions], return_exceptions=True,
+        )
+        for sub_question, sub_result in zip(plan.sub_questions, sub_results, strict=True):
+            if isinstance(sub_result, asyncio.CancelledError):
+                raise sub_result
+            if isinstance(sub_result, Exception):
+                logger.warning("Could not generate SQL for a planned part: %s", type(sub_result).__name__)
+                failed_parts.append(sub_question.question)
+                continue
+            gen, g_meta, sub_p, sq_text = sub_result
+            if g_meta:
+                llm_metas.append(g_meta)
+            if gen.status != "ok" or not gen.queries:
+                incomplete_parts.append(gen.clarification_question or sq_text)
+                continue
+            for qi in gen.queries:
+                query_items.append((qi, sub_p, sq_text))
+        return {"fallback": bool(not query_items and incomplete_parts)}
+
+    async def generate_candidate(_: GenerationState) -> GenerationState:
+        incomplete_parts.clear()
+        gen_res, g_meta, _ = await generate_sql_structured(
+            standalone_question=effective_q,
+            built_prompt=built_prompt,
+            carried_filters=filters,
+            resolved_block=resolved_block,
+            snapshot_version=snapshot_ver,
+            raw_question=safe_message,
+            golden_examples=top_golden,
+            cache_scope=cache_scope,
+            clarification_answers=clarification_answers,
+            clarification_question_ref=clarification_question_ref,
+        )
+        if g_meta:
+            llm_metas.append(g_meta)
+        if gen_res.status == "needs_clarification" and (
+            group_terms
+            or clarification_question_ref
+            or (not gen_res.clarification_options and not link_out.unresolved_terms)
+        ):
+            gen_res, retry_meta, _ = await generate_sql_structured(
                 standalone_question=effective_q,
                 built_prompt=built_prompt,
                 carried_filters=filters,
@@ -704,31 +908,39 @@ async def _run_chat_pipeline_inner(
                 golden_examples=top_golden,
                 clarification_answers=clarification_answers,
                 clarification_question_ref=clarification_question_ref,
+                extra_instruction=(
+                    "Make one final attempt using the user's complete request and the catalog. "
+                    "Retain all requested conditions and their conjunction. Use the entire requested group. "
+                    "Return SQL only when the catalog grounds all conditions. If a required mapping is missing, "
+                    "return out_of_scope and name the specific unsupported concept in coverage_explanation. "
+                    "Do not ask another question."
+                ),
+                use_cache=False,
             )
-            if g_meta:
-                llm_metas.append(g_meta)
-            if gen_res.status == "needs_clarification" and (group_terms or clarification_question_ref):
-                gen_res, retry_meta, _ = await generate_sql_structured(
-                    standalone_question=effective_q,
-                    built_prompt=built_prompt,
-                    carried_filters=filters,
-                    resolved_block=resolved_block,
-                    snapshot_version=snapshot_ver,
-                    raw_question=safe_message,
-                    golden_examples=top_golden,
-                    clarification_answers=clarification_answers,
-                    clarification_question_ref=clarification_question_ref,
-                    extra_instruction=(
-                        "Make one final attempt using the user's complete request and the catalog. "
-                        "Retain all requested conditions and their conjunction. Use the entire requested group. "
-                        "Return SQL only when the catalog grounds all conditions. If a required mapping is missing, "
-                        "return out_of_scope and name the specific unsupported concept in coverage_explanation. "
-                        "Do not ask another question."
-                    ),
-                    use_cache=False,
-                )
-                if retry_meta:
-                    llm_metas.append(retry_meta)
+            if retry_meta:
+                llm_metas.append(retry_meta)
+        return {"result": gen_res}
+
+    try:
+        t0 = time.perf_counter()
+        generation_workflow = StateGraph(GenerationState)
+        generation_workflow.add_node("select_plan", select_plan)
+        generation_workflow.add_node("generate_parts", generate_parts)
+        generation_workflow.add_node("generate_candidate", generate_candidate)
+        generation_workflow.add_edge(START, "select_plan")
+        generation_workflow.add_conditional_edges(
+            "select_plan", lambda stage: "split" if stage["split"] else "single",
+            {"split": "generate_parts", "single": "generate_candidate"},
+        )
+        generation_workflow.add_conditional_edges(
+            "generate_parts", lambda stage: "fallback" if stage["fallback"] else "complete",
+            {"fallback": "generate_candidate", "complete": END},
+        )
+        generation_workflow.add_edge("generate_candidate", END)
+        generated = await generation_workflow.compile().ainvoke({"split": False})
+        is_complex = generated["split"]
+        gen_res = generated.get("result")
+        if gen_res is not None:
             if gen_res.status != "ok" or not gen_res.queries:
                 msg = (
                     gen_res.coverage_explanation if gen_res.status == "out_of_scope"
@@ -767,6 +979,7 @@ async def _run_chat_pipeline_inner(
                     follow_up_question=pii.detokenize_text(msg) if query_clarification else None,
                     elapsed_ms=int((time.perf_counter() - t_start) * 1000),
                 )
+            cache_candidate = gen_res
             for qi in gen_res.queries:
                 query_items.append((qi, built_prompt, effective_q))
         step_timings["sql_gen_ms"] = int((time.perf_counter() - t0) * 1000)
@@ -775,74 +988,36 @@ async def _run_chat_pipeline_inner(
         count_target = intent_res.count_target if not is_complex and len(query_items) == 1 else None
         for qi, bp, sq_text in query_items:
             try:
-                try:
-                    er = await guard_repair_execute_verify(
-                        query_item=qi,
-                        standalone_question=sq_text,
-                        built_prompt=bp,
-                        pii=pii,
-                        role=user.role,
-                        catalog_tables=cache.tables,
-                        one_to_many_tables=cache.one_to_many_tables,
-                        security_tables=cache.security_tables,
-                        allowed_clinic_ids=user.allowed_clinic_ids,
-                        patient_root=cache.patient_root,
-                        include_inactive=filters.include_inactive,
-                        include_missing=filters.include_missing,
-                        clinic_or_scope_explicit=_clinic_or_scope_explicit,
-                        count_target_override=count_target,
-                        base_to_views=cache.base_to_views,
-                        view_sources=cache.view_sources,
-                        unresolved_terms=link_out.unresolved_terms,
-                        record_scope=_record_scope,
-                        catalog_fks=cache.fks,
-                    )
-                except RepairExhausted:
-                    # B4: ONE safe-mode regeneration with context restricted to unified views + lookup tables
-                    safe_ret_tables = [
-                        rt for rt in retrieval.tables
-                        if rt.table.kind in ("view", "master", "lookup", "patient_root")
-                    ]
-                    if not safe_ret_tables:
-                        raise
-                    safe_ret = retrieval.model_copy(update={"tables": safe_ret_tables})
-                    safe_bp = build_schema_prompt(
-                        sq_text, safe_ret, resolved_values=resolved_values_lines, group_terms=group_terms,
-                    )
-                    regen_res, regen_meta, _ = await generate_sql_structured(
-                        standalone_question=sq_text,
-                        built_prompt=safe_bp,
-                        carried_filters=filters,
-                        resolved_block=resolved_block,
-                        snapshot_version=snapshot_ver,
-                        use_cache=False,
-                    )
-                    if regen_meta:
-                        llm_metas.append(regen_meta)
-                    if regen_res.status != "ok" or not regen_res.queries:
-                        raise
-                    er = await guard_repair_execute_verify(
-                        query_item=regen_res.queries[0],
-                        standalone_question=sq_text,
-                        built_prompt=safe_bp,
-                        pii=pii,
-                        role=user.role,
-                        catalog_tables=cache.tables,
-                        one_to_many_tables=cache.one_to_many_tables,
-                        security_tables=cache.security_tables,
-                        allowed_clinic_ids=user.allowed_clinic_ids,
-                        patient_root=cache.patient_root,
-                        include_inactive=filters.include_inactive,
-                        include_missing=filters.include_missing,
-                        clinic_or_scope_explicit=_clinic_or_scope_explicit,
-                        count_target_override=count_target,
-                        base_to_views=cache.base_to_views,
-                        view_sources=cache.view_sources,
-                        unresolved_terms=link_out.unresolved_terms,
-                        record_scope=_record_scope,
-                        catalog_fks=cache.fks,
-                    )
+                er = await guard_repair_execute_verify(
+                    query_item=qi,
+                    standalone_question=sq_text,
+                    built_prompt=bp,
+                    pii=pii,
+                    role=user.role,
+                    catalog_tables=cache.tables,
+                    one_to_many_tables=cache.one_to_many_tables,
+                    security_tables=cache.security_tables,
+                    allowed_clinic_ids=user.allowed_clinic_ids,
+                    patient_root=cache.patient_root,
+                    include_inactive=filters.include_inactive,
+                    include_missing=filters.include_missing,
+                    clinic_or_scope_explicit=_clinic_or_scope_explicit,
+                    count_target_override=count_target,
+                    required_patient_id=filters.patient_id if resolved_block else None,
+                    required_fields=required_fields if not is_complex else None,
+                    combined_count=count_target is not None and intent_res.count_grouping == "combined",
+                    combined_sources=context["coverage"].combined_sources if not is_complex else (),
+                    review_intent=bool(group_terms) and any(
+                        token in sq_text.casefold().split() for token in ("and", "both", "or")
+                    ),
+                    base_to_views=cache.base_to_views,
+                    view_sources=cache.view_sources,
+                    unresolved_terms=link_out.unresolved_terms,
+                    record_scope=_record_scope,
+                    catalog_fks=cache.fks,
+                )
                 llm_metas.extend(er.repair_metas)
+                llm_metas.extend(er.review_metas)
                 exec_results.append(er)
             except PipelineError as exc:
                 if not is_complex:
@@ -874,6 +1049,14 @@ async def _run_chat_pipeline_inner(
 
     # Check post-SQL not_found_message (B3 fail-closed after SQL)
     not_found_msg = next((er.not_found_message for er in exec_results if er.not_found_message), None)
+    if (
+        cache_candidate is not None
+        and not incomplete_parts and not failed_parts
+        and len(exec_results) == len(cache_candidate.queries)
+        and all(not result.repair_metas and not result.warnings and not result.not_found_message for result in exec_results)
+    ):
+        await remember_validated_sql(cache_candidate)
+
     if not_found_msg and all(er.not_found_message or not er.rows for er in exec_results):
         await _persist_turns(
             repo, vault, pii, state.id, user_turn_id, asst_turn_id,
@@ -932,89 +1115,126 @@ async def _run_chat_pipeline_inner(
         all_rewrites,
         total_rows,
     )
-    ans_safe, suggestions = compose_answer(
-        standalone_question=standalone_q,
-        tables_data=full_tables,
-        total_rows=total_rows,
-        truncated=any_truncated,
-        exact_count=exact_cnt,
-        auto_corrected_note=auto_note,
-        is_large_data=is_large,
-        used_tables=used_tables,
-        catalog_tables=cache.tables,
-        fks=cache.fks,
-    )
+    class ResponseWorkflowState(TypedDict, total=False):
+        answer: str
+        suggestions: list[str]
+        pending: PendingAction | None
+        preview: list[dict[str, Any]]
+        response: ChatResponse
 
-    if incomplete_parts:
-        unresolved = "\n".join(f"- {part}" for part in incomplete_parts)
-        notice = f"I need more information for these parts:\n{unresolved}"
-        ans_safe = f"{ans_safe}\n\n{notice}" if exec_results else notice
-
-    if failed_parts:
-        failures = "\n".join(f"- {part}" for part in failed_parts)
-        notice = f"These parts could not be completed:\n{failures}"
-        ans_safe = f"{ans_safe}\n\n{notice}" if exec_results or incomplete_parts else notice
-
-    pending_next = (
-        PendingAction(
-            type="offer_export",
-            options=[PendingOption(label="PDF", value="pdf")],
-            question_ref=standalone_q,
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+    async def compose_response(_: ResponseWorkflowState) -> ResponseWorkflowState:
+        ans_safe, suggestions = compose_answer(
+            standalone_question=standalone_q,
+            tables_data=full_tables,
+            total_rows=total_rows,
+            truncated=any_truncated,
+            exact_count=exact_cnt,
+            auto_corrected_note=auto_note,
+            is_large_data=is_large,
+            used_tables=used_tables,
+            catalog_tables=cache.tables,
+            fks=cache.fks,
         )
-        if is_large and not any_truncated
-        else None
-    )
 
-    # Preview rows for chat response if large
-    preview_tables = (
-        [
-            {"title": t["title"], "columns": t["columns"], "rows": t["rows"][: settings.preview_rows], "sql": t["sql"]}
-            for t in full_tables
-        ]
-        if is_large
-        else full_tables
-    )
+        if incomplete_parts:
+            unresolved = "\n".join(f"- {part}" for part in incomplete_parts)
+            notice = f"I need more information for these parts:\n{unresolved}"
+            ans_safe = f"{ans_safe}\n\n{notice}" if exec_results else notice
 
-    pipeline_trace["executed_sql"] = [er.sql for er in exec_results]
+        if failed_parts:
+            failures = "\n".join(f"- {part}" for part in failed_parts)
+            notice = f"These parts could not be completed:\n{failures}"
+            ans_safe = f"{ans_safe}\n\n{notice}" if exec_results or incomplete_parts else notice
 
-    # Persist tokenized turns + full turn_results
-    await _persist_turns(
-        repo, vault, pii, state.id, user_turn_id, asst_turn_id,
-        safe_message, intent_res.intent, standalone_q, ans_safe, used_tables, filters,
-        step_timings, llm_metas, snapshot_ver, t_start, user.user_id,
-        sql_items=[{"title": er.title, "sql": er.sql} for er in exec_results],
-        row_count=total_rows,
-        truncated=any_truncated,
-        results_to_save=full_tables,
-        pending_action=pending_next,
-        clear_pending=(pending_next is None),
-        interpretation=interpretation_str,
-        rewrites=all_rewrites,
-        warnings=all_warnings,
-        filters_dict=filters_with_links,
-        pipeline_trace=pipeline_trace,
-    )
+        pending_next = (
+            PendingAction(
+                type="offer_export",
+                options=[PendingOption(label="PDF", value="pdf")],
+                question_ref=standalone_q,
+                expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+            )
+            if is_large and not any_truncated
+            else None
+        )
 
-    return ChatResponse(
-        conversation_id=state.id,
-        turn_id=asst_turn_id,
-        question=req.message,
-        standalone_question=pii.detokenize_text(standalone_q),
-        interpretation=interpretation_str,
-        answer=pii.detokenize_text(ans_safe),
-        tables=preview_tables,
-        suggestions=suggestions,
-        follow_up_question=suggestions[0] if suggestions else None,
-        elapsed_ms=int((time.perf_counter() - t_start) * 1000),
-        warnings=all_warnings,
-        status=(
-            "partial" if exec_results and (incomplete_parts or failed_parts)
-            else "could_not_answer" if failed_parts
-            else "needs_clarification" if incomplete_parts
-            else "ok"
-        ),
-    )
+        # Preview rows for chat response if large
+        preview_tables = (
+            [
+                {"title": t["title"], "columns": t["columns"], "rows": t["rows"][: settings.preview_rows], "sql": t["sql"]}
+                for t in full_tables
+            ]
+            if is_large
+            else full_tables
+        )
+
+        pipeline_trace["executed_sql"] = [er.sql for er in exec_results]
+
+        return {
+            "answer": ans_safe, "suggestions": suggestions,
+            "pending": pending_next, "preview": preview_tables,
+        }
+
+    async def publish_response(composed: ResponseWorkflowState) -> ResponseWorkflowState:
+        ans_safe = composed["answer"]
+        suggestions = composed["suggestions"]
+        pending_next = composed["pending"]
+        preview_tables = composed["preview"]
+        # Persist tokenized turns + full turn_results
+        await _persist_turns(
+            repo, vault, pii, state.id, user_turn_id, asst_turn_id,
+            safe_message, intent_res.intent, standalone_q, ans_safe, used_tables, filters,
+            step_timings, llm_metas, snapshot_ver, t_start, user.user_id,
+            sql_items=[{"title": er.title, "sql": er.sql} for er in exec_results],
+            row_count=total_rows,
+            truncated=any_truncated,
+            results_to_save=full_tables,
+            pending_action=pending_next,
+            clear_pending=(pending_next is None),
+            interpretation=interpretation_str,
+            rewrites=all_rewrites,
+            warnings=all_warnings,
+            filters_dict=filters_with_links,
+            pipeline_trace=pipeline_trace,
+        )
+
+        response = ChatResponse(
+            conversation_id=state.id,
+            turn_id=asst_turn_id,
+            question=req.message,
+            standalone_question=pii.detokenize_text(standalone_q),
+            interpretation=interpretation_str,
+            answer=pii.detokenize_text(ans_safe),
+            tables=preview_tables,
+            suggestions=suggestions,
+            follow_up_question=suggestions[0] if suggestions else None,
+            elapsed_ms=int((time.perf_counter() - t_start) * 1000),
+            warnings=all_warnings,
+            status=(
+                "partial" if exec_results and (incomplete_parts or failed_parts)
+                else "could_not_answer" if failed_parts
+                else "needs_clarification" if incomplete_parts
+                else "ok"
+            ),
+        )
+        logger.info(
+            "[STAGE:response] status=%s rows=%d total_ms=%d step_timings=%s llm_calls=%d total_tokens=%d",
+            response.status,
+            total_rows,
+            response.elapsed_ms,
+            step_timings,
+            len(llm_metas),
+            sum(m.total_tokens for m in llm_metas),
+        )
+        return {"response": response}
+
+    response_workflow = StateGraph(ResponseWorkflowState)
+    response_workflow.add_node("compose_response", compose_response)
+    response_workflow.add_node("publish_response", publish_response)
+    response_workflow.add_edge(START, "compose_response")
+    response_workflow.add_edge("compose_response", "publish_response")
+    response_workflow.add_edge("publish_response", END)
+    reply = await response_workflow.compile().ainvoke({"suggestions": []})
+    return reply["response"]
 
 
 async def _persist_turns(

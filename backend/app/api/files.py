@@ -26,7 +26,7 @@ async def export_job_status(
     user: CurrentUser = Depends(require_clinic_user),
 ):
     try:
-        job = await get_export_job(job_id, user.user_id)
+        job = await get_export_job(job_id, user.user_id, role=user.role, allowed_clinic_ids=user.allowed_clinic_ids)
     except PermissionError:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not authorized for this export job")
     if job is None:
@@ -53,7 +53,7 @@ async def download_file(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Export job not found.")
 
     try:
-        job = await get_export_job(parsed_job_id, user.user_id)
+        job = await get_export_job(parsed_job_id, user.user_id, role=user.role, allowed_clinic_ids=user.allowed_clinic_ids)
     except PermissionError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Export job not found.")
 

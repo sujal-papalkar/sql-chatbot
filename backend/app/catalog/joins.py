@@ -190,6 +190,7 @@ def select_join_context(
     patient_root: str,
     view_names: set[str],
     limit: int,
+    required_tables: set[str] | None = None,
 ) -> tuple[list[str], list[str], list[str]]:
     """Keep a ranked candidate and its required bridge tables within the same budget."""
     scoped_fks = [
@@ -200,11 +201,11 @@ def select_join_context(
         scoped_fks, patient_root=patient_root, selected_tables=set(candidates),
         view_names=view_names,
     )
-    selected: list[str] = []
-    covered: set[str] = set()
-    for candidate in candidates:
-        if len(covered) >= limit:
-            break
+    required = required_tables or set()
+    selected = [candidate for candidate in candidates if candidate in required]
+    covered = set(selected)
+    optional = [candidate for candidate in candidates if candidate not in required]
+    for candidate in optional:
         related = {candidate}
         for table in selected:
             path = graph.shortest_path(table, candidate, max_hops=3) or []

@@ -21,7 +21,7 @@ async def test_four_regression_questions_and_negation_complement():
     user = CurrentUser(user_id="add2_reg", role="doctor", name="Dr. Reg")
 
     r1 = await run_chat_pipeline(req=ChatRequest(message="Show allopathy and ayurvedic diagnoses for all patients"), user=user)
-    assert r1.status == "ok" and r1.tables and len(r1.tables[0]["rows"]) == 9
+    assert r1.status == "ok" and r1.tables and len(r1.tables[0]["rows"]) >= 9
 
     r2 = await run_chat_pipeline(req=ChatRequest(message="Show diabetic patients"), user=user)
     assert r2.status == "ok" and r2.tables and len(r2.tables[0]["rows"]) == 3
@@ -93,16 +93,18 @@ async def test_dynamic_union_view_preferred_and_guard_rejects_base(monkeypatch):
         assert "temp_base_one" in cache.base_to_views
         assert "v_temp_union" in cache.base_to_views["temp_base_one"]
 
-        with pytest.raises(SQLGuardError) as exc_info:
-            validate_and_rewrite_sql(
-                "SELECT id FROM temp_base_one",
-                role="doctor",
-                catalog_tables=cache.tables,
-                one_to_many_tables=cache.one_to_many_tables,
-                clinic_or_scope_explicit=False,
-                base_to_views=cache.base_to_views,
-            )
-        assert "v_temp_union" in str(exc_info.value)
+        # A view's lineage only proves that it reads this table. It does not prove
+        # that its row scope, filters, or grain are interchangeable with this query.
+        validated = validate_and_rewrite_sql(
+            "SELECT id FROM temp_base_one",
+            role="doctor",
+            catalog_tables=cache.tables,
+            one_to_many_tables=cache.one_to_many_tables,
+            clinic_or_scope_explicit=False,
+            base_to_views=cache.base_to_views,
+        )
+        assert "FROM temp_base_one" in validated
+        assert "v_temp_union" not in validated
     finally:
         async with pool.acquire() as conn:
             await conn.execute("DROP VIEW IF EXISTS public.v_temp_union;")

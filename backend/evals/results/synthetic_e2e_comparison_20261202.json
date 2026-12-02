@@ -1,0 +1,807 @@
+{
+  "method": "Unchanged FastAPI chatbot via signed doctor JWTs, approved configured model, schema-only separate database seeded with synthetic rows.",
+  "comparison_limit": "Historical reports and log turns used different data, case mix and scoring. This is observational and does not establish a causal accuracy or latency improvement.",
+  "historical_log_metrics": {
+    "logged_prompts": 11,
+    "timed_responses": 10,
+    "average_ms": 11297.3,
+    "p95_ms": 15614,
+    "tokens": 80017,
+    "llm_calls": 32
+  },
+  "current_golden_summary": {
+    "cases": 150,
+    "dispositions": {
+      "PASS": 81,
+      "FAIL": 69
+    },
+    "execution_success": {
+      "passed": 98,
+      "total": 138
+    },
+    "execution_accuracy": {
+      "passed": 71,
+      "total": 138
+    },
+    "nonempty_reference_cases": 116,
+    "answer_accuracy": {
+      "passed": 81,
+      "total": 150
+    },
+    "retrieval_required_table_coverage": {
+      "passed": 42,
+      "total": 66
+    },
+    "latency_ms": {
+      "avg": 5112.86,
+      "p95": 14552.06
+    },
+    "tokens": 666828,
+    "llm_calls": 170,
+    "turns_with_usage_trace": 150,
+    "failed_by_component": {
+      "sql_semantics_or_context": 37,
+      "retrieval": 20,
+      "sql_validation_or_correction": 10,
+      "intent_or_clarification": 2
+    }
+  },
+  "current_replay_summary": {
+    "cases": 11,
+    "dispositions": {
+      "PASS": 5,
+      "FAIL": 2,
+      "UNSCORED": 4
+    },
+    "execution_success": {
+      "passed": 6,
+      "total": 7
+    },
+    "execution_accuracy": {
+      "passed": 5,
+      "total": 7
+    },
+    "nonempty_reference_cases": 7,
+    "answer_accuracy": {
+      "passed": 5,
+      "total": 7
+    },
+    "retrieval_required_table_coverage": {
+      "passed": 0,
+      "total": 0
+    },
+    "latency_ms": {
+      "avg": 8525.23,
+      "p95": 28701.26
+    },
+    "tokens": 97451,
+    "llm_calls": 24,
+    "turns_with_usage_trace": 11,
+    "failed_by_component": {
+      "sql_semantics_or_context": 2
+    }
+  },
+  "historical_golden_overlaps": [
+    {
+      "source": "20261202_051438.json",
+      "overlapping_case_ids": 20,
+      "historical_answer_accuracy_pct": 40.0,
+      "historical_average_latency_ms": 10118.2,
+      "historical_p95_latency_ms": 15931,
+      "current_synthetic_pass_count_on_same_ids": 4,
+      "current_synthetic_case_outcomes": [
+        {
+          "id": "base_01",
+          "status": "PASS",
+          "reason": "scalar_match"
+        },
+        {
+          "id": "base_02",
+          "status": "FAIL",
+          "reason": "missing_expected_columns"
+        },
+        {
+          "id": "base_03",
+          "status": "FAIL",
+          "reason": "missing_expected_columns"
+        },
+        {
+          "id": "base_04",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_05",
+          "status": "FAIL",
+          "reason": "row_count_mismatch: expected=1, got=6"
+        },
+        {
+          "id": "base_06",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_07",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_08",
+          "status": "FAIL",
+          "reason": "missing_expected_columns"
+        },
+        {
+          "id": "base_09",
+          "status": "FAIL",
+          "reason": "missing_expected_columns"
+        },
+        {
+          "id": "base_10",
+          "status": "FAIL",
+          "reason": "scalar_mismatch"
+        },
+        {
+          "id": "base_11",
+          "status": "FAIL",
+          "reason": "scalar_mismatch"
+        },
+        {
+          "id": "base_12",
+          "status": "FAIL",
+          "reason": "row_count_mismatch: expected=4, got=5"
+        },
+        {
+          "id": "base_13",
+          "status": "PASS",
+          "reason": "expected_fields_match"
+        },
+        {
+          "id": "base_14",
+          "status": "PASS",
+          "reason": "expected_fields_match"
+        },
+        {
+          "id": "base_15",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_16",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_17",
+          "status": "PASS",
+          "reason": "scalar_match"
+        },
+        {
+          "id": "base_18",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_19",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_20",
+          "status": "FAIL",
+          "reason": "missing_result"
+        }
+      ]
+    },
+    {
+      "source": "20261202_053207.json",
+      "overlapping_case_ids": 20,
+      "historical_answer_accuracy_pct": 60.0,
+      "historical_average_latency_ms": 10472.6,
+      "historical_p95_latency_ms": 18221,
+      "current_synthetic_pass_count_on_same_ids": 4,
+      "current_synthetic_case_outcomes": [
+        {
+          "id": "base_01",
+          "status": "PASS",
+          "reason": "scalar_match"
+        },
+        {
+          "id": "base_02",
+          "status": "FAIL",
+          "reason": "missing_expected_columns"
+        },
+        {
+          "id": "base_03",
+          "status": "FAIL",
+          "reason": "missing_expected_columns"
+        },
+        {
+          "id": "base_04",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_05",
+          "status": "FAIL",
+          "reason": "row_count_mismatch: expected=1, got=6"
+        },
+        {
+          "id": "base_06",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_07",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_08",
+          "status": "FAIL",
+          "reason": "missing_expected_columns"
+        },
+        {
+          "id": "base_09",
+          "status": "FAIL",
+          "reason": "missing_expected_columns"
+        },
+        {
+          "id": "base_10",
+          "status": "FAIL",
+          "reason": "scalar_mismatch"
+        },
+        {
+          "id": "base_11",
+          "status": "FAIL",
+          "reason": "scalar_mismatch"
+        },
+        {
+          "id": "base_12",
+          "status": "FAIL",
+          "reason": "row_count_mismatch: expected=4, got=5"
+        },
+        {
+          "id": "base_13",
+          "status": "PASS",
+          "reason": "expected_fields_match"
+        },
+        {
+          "id": "base_14",
+          "status": "PASS",
+          "reason": "expected_fields_match"
+        },
+        {
+          "id": "base_15",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_16",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_17",
+          "status": "PASS",
+          "reason": "scalar_match"
+        },
+        {
+          "id": "base_18",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_19",
+          "status": "FAIL",
+          "reason": "missing_result"
+        },
+        {
+          "id": "base_20",
+          "status": "FAIL",
+          "reason": "missing_result"
+        }
+      ]
+    }
+  ],
+  "per_logged_turn_before_after": [
+    {
+      "id": "log_01",
+      "historical": {
+        "sql_shapes": [
+          "SELECT DISTINCT vps.patient_id, vps.patient_name, vca.clinic_name, vca.comorbidity_name FROM v_comorbidity_all AS vca JOIN v_patient_summary AS vps ON vca.patient_id = vps.patient_id WHERE vca.comorbidity_name ILIKE %s ORDER BY vps.patient_id ASC"
+        ],
+        "row_counts": [
+          3
+        ],
+        "latency_ms": 15614,
+        "llm_calls": 3,
+        "tokens": 8071
+      },
+      "synthetic_replay": {
+        "status": "PASS",
+        "reason": "expected_fields_match",
+        "sql_shapes": [
+          "SELECT DISTINCT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.clinic_id, pm.gender, pm.blood_group FROM patient_master AS pm INNER JOIN dwc_baseline_comorbidities AS dbc ON pm.id = dbc.patient_id INNER JOIN comorbidity_master AS cm ON dbc.comorbidity_id = cm.id WHERE (((((cm.name = %s AND pm.is_active = TRUE) AND pm.clinic_id IN (%s, %s)) AND dbc.clinic_id IN (%s, %s)) AND cm.clinic_id IN (%s, %s)) AND dbc.is_active = TRUE) AND cm.is_active = TRUE UNION SELECT DISTINCT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.clinic_id, pm.gender, pm.blood_group FROM patient_master AS pm INNER JOIN rac_baseline_comorbidities AS rbc ON pm.id = rbc.patient_id INNER JOIN comorbidity_master AS cm ON rbc.comorbidity_id = cm.id WHERE (((((cm.name = %s AND pm.is_active = TRUE) AND pm.clinic_id IN (%s, %s)) AND rbc.clinic_id IN (%s, %s)) AND cm.clinic_id IN (%s, %s)) AND rbc.is_active = TRUE) AND cm.is_active = TRUE LIMIT %s"
+        ],
+        "reference_sql_shape": "SELECT DISTINCT patient_id FROM public.v_comorbidity_all WHERE comorbidity_name = %s",
+        "expected_rows": 2,
+        "actual_rows": [
+          2
+        ],
+        "latency_ms": 28701.26,
+        "tokens": 15211,
+        "llm_calls": 4
+      }
+    },
+    {
+      "id": "log_02",
+      "historical": {
+        "sql_shapes": [
+          "SELECT COUNT(*) AS total_count FROM v_patient_summary WHERE is_active = TRUE"
+        ],
+        "row_counts": [
+          1
+        ],
+        "latency_ms": 11706,
+        "llm_calls": 3,
+        "tokens": 6158
+      },
+      "synthetic_replay": {
+        "status": "PASS",
+        "reason": "scalar_match",
+        "sql_shapes": [
+          "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm WHERE pm.is_active = TRUE AND pm.clinic_id IN (%s, %s) LIMIT %s"
+        ],
+        "reference_sql_shape": "SELECT COUNT(*) FROM public.patient_master WHERE is_active",
+        "expected_rows": 1,
+        "actual_rows": [
+          1
+        ],
+        "latency_ms": 4363.27,
+        "tokens": 7666,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_03",
+      "historical": {
+        "sql_shapes": [
+          "SELECT COUNT(DISTINCT vps.patient_id) AS total_count FROM v_patient_summary AS vps WHERE vps.clinic_name IN (%s, %s) GROUP BY vps.patient_id HAVING COUNT(DISTINCT vps.clinic_name) = %s"
+        ],
+        "row_counts": [
+          0
+        ],
+        "latency_ms": 6552,
+        "llm_calls": 3,
+        "tokens": 6728
+      },
+      "synthetic_replay": {
+        "status": "FAIL",
+        "reason": "missing_result",
+        "sql_shapes": [],
+        "reference_sql_shape": "SELECT COUNT(DISTINCT p.id) FROM public.patient_master AS p JOIN public.clinic_master AS c ON c.id = p.clinic_id WHERE p.is_active AND c.clinic_name IN (%s, %s)",
+        "expected_rows": 1,
+        "actual_rows": [],
+        "latency_ms": 4198.87,
+        "tokens": 7546,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_04",
+      "historical": {
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vma.clinic_name, vma.visit_date, vma.visit_type, vma.visit_no, vma.medical_event, vma.updated_on, vma.updated_by, vma.created_on, vma.created_by FROM rac_visit_master AS vma JOIN patient_master AS pm ON vma.patient_id = pm.id WHERE pm.id = %s AND vma.is_active = TRUE ORDER BY vma.visit_date ASC"
+        ],
+        "row_counts": [
+          0
+        ],
+        "latency_ms": 14598,
+        "llm_calls": 5,
+        "tokens": 10881
+      },
+      "synthetic_replay": {
+        "status": "UNSCORED",
+        "reason": "no_independent_reference",
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, v.clinic_name, v.stage, v.system, v.disease_group_name, v.disease_type_name, v.disease_subtype_name, v.disease_stage_name, v.disease_grading_name, v.ayurvedic_nidan_name, v.avastha_name, v.dosha_drushti_name, v.avayava_drushti_name, v.srotas_drushti_name, v.dhatu_drushti_name, v.upadhatu_drushti_name, v.mala_drushti_name, v.agni_vikriti_name, v.oja_vikriti_name, v.diagnosis_year, v.record_date, v.remarks FROM v_diagnosis_all AS v INNER JOIN patient_master AS pm ON v.patient_id = pm.id WHERE (((pm.id = %s AND v.system = %s) AND v.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+        ],
+        "reference_sql_shape": null,
+        "expected_rows": null,
+        "actual_rows": [
+          1
+        ],
+        "latency_ms": 6666.71,
+        "tokens": 9032,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_05",
+      "historical": {
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vma.clinic_name, vma.pathy_type, vma.generic_name, vma.brand_name, vma.form_name, vma.frequency_name, vma.strength, vma.duration, vma.side_effects, vma.remark, vma.strength_unit, vma.duration_unit FROM v_medication_all AS vma JOIN patient_master AS pm ON vma.patient_id = pm.id WHERE pm.id = %s AND vma.pathy_type ILIKE %s"
+        ],
+        "row_counts": [
+          0
+        ],
+        "latency_ms": 12265,
+        "llm_calls": 3,
+        "tokens": 8366
+      },
+      "synthetic_replay": {
+        "status": "PASS",
+        "reason": "expected_fields_match",
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, v.clinic_name, v.stage, v.system, v.disease_group_name, v.disease_type_name, v.disease_subtype_name, v.disease_stage_name, v.disease_grading_name, v.ayurvedic_nidan_name, v.avastha_name, v.dosha_drushti_name, v.avayava_drushti_name, v.srotas_drushti_name, v.dhatu_drushti_name, v.upadhatu_drushti_name, v.mala_drushti_name, v.agni_vikriti_name, v.oja_vikriti_name, v.diagnosis_year, v.record_date, v.remarks FROM v_diagnosis_all AS v INNER JOIN patient_master AS pm ON v.patient_id = pm.id WHERE (((pm.id = %s AND v.stage = %s AND v.system = %s) AND v.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+        ],
+        "reference_sql_shape": "SELECT d.patient_id FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON p.id = d.patient_id WHERE p.first_name = %s AND p.last_name = %s AND d.stage = %s AND d.system = %s",
+        "expected_rows": 1,
+        "actual_rows": [
+          1
+        ],
+        "latency_ms": 7968.37,
+        "tokens": 8575,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_06",
+      "historical": {
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, msm.name AS marital_status FROM patient_master AS pm JOIN dwc_baseline_personal_medical_details AS dbpmd ON pm.id = dbpmd.patient_id JOIN marital_status_master AS msm ON dbpmd.marital_status_id = msm.id WHERE pm.id = %s AND pm.is_active = TRUE AND dbpmd.is_active = TRUE"
+        ],
+        "row_counts": [
+          1
+        ],
+        "latency_ms": 12082,
+        "llm_calls": 3,
+        "tokens": 8691
+      },
+      "synthetic_replay": {
+        "status": "PASS",
+        "reason": "expected_fields_match",
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, marital_status_master.name AS marital_status FROM patient_master AS pm LEFT JOIN marital_status_master ON (pm.marital_status_id = marital_status_master.id AND marital_status_master.is_active = TRUE) AND marital_status_master.clinic_id IN (%s, %s) WHERE (pm.id = %s AND pm.is_active = TRUE) AND pm.clinic_id IN (%s, %s) LIMIT %s"
+        ],
+        "reference_sql_shape": "SELECT m.name AS marital_status FROM public.patient_master AS p JOIN public.marital_status_master AS m ON m.id = p.marital_status_id WHERE p.first_name = %s AND p.last_name = %s",
+        "expected_rows": 1,
+        "actual_rows": [
+          1
+        ],
+        "latency_ms": 7153.46,
+        "tokens": 8047,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_07",
+      "historical": {
+        "sql_shapes": [],
+        "row_counts": []
+      },
+      "synthetic_replay": {
+        "status": "UNSCORED",
+        "reason": "no_independent_reference",
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, dwc.history_of_treatment_taken, dwc.therapy_details, dwc.impact_of_therapy, dwc.complications_at_baseline, dwc.remark FROM dwc.dwc_baseline_history_present_illness AS dwc INNER JOIN patient_master AS pm ON dwc.patient_id = pm.id WHERE (((pm.id = %s AND dwc.is_active = TRUE) AND dwc.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+        ],
+        "reference_sql_shape": null,
+        "expected_rows": null,
+        "actual_rows": [
+          1
+        ],
+        "latency_ms": 6916.88,
+        "tokens": 8163,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_08",
+      "historical": {
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, dbhpi.history_of_treatment_taken, dbhpi.therapy_details, dbhpi.impact_of_therapy, dbhpi.complications_at_baseline, dbhpi.remark AS present_illness_remark, dbpmh.year_of_diagnosis, dbpmh.month_of_diagnosis, dbpmh.treatment_taken AS past_medical_treatment, dbpmh.side_effects_of_treatment, dbpmh.remark AS past_medical_remark FROM patient_master AS pm JOIN dwc.dwc_baseline_history_present_illness AS dbhpi ON pm.id = dbhpi.patient_id JOIN dwc.dwc_baseline_past_medical_history AS dbpmh ON pm.id = dbpmh.patient_id WHERE pm.id = %s AND dbhpi.is_active = TRUE AND dbpmh.is_active = TRUE"
+        ],
+        "row_counts": [
+          0
+        ],
+        "latency_ms": 9556,
+        "llm_calls": 3,
+        "tokens": 8999
+      },
+      "synthetic_replay": {
+        "status": "UNSCORED",
+        "reason": "no_independent_reference",
+        "sql_shapes": [],
+        "reference_sql_shape": null,
+        "expected_rows": null,
+        "actual_rows": [],
+        "latency_ms": 8333.03,
+        "tokens": 8127,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_09",
+      "historical": {
+        "sql_shapes": [
+          "SELECT DISTINCT clinic_name, stage, comorbidity_name, complication_name, month_of_diagnosis, year_of_diagnosis, comment, duration_at_baseline FROM v_comorbidity_all WHERE patient_id = %s ORDER BY year_of_diagnosis, month_of_diagnosis ASC"
+        ],
+        "row_counts": [
+          0
+        ],
+        "latency_ms": 9339,
+        "llm_calls": 3,
+        "tokens": 6657
+      },
+      "synthetic_replay": {
+        "status": "FAIL",
+        "reason": "row_count_mismatch: expected=1, got=0",
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, cm.name AS comorbidity_name, rc.month_of_diagnosis, rc.year_of_diagnosis, rc.duration_at_baseline, rc.comment FROM rac.rac_baseline_comorbidities AS rc INNER JOIN patient_master AS pm ON rc.patient_id = pm.id INNER JOIN comorbidity_master AS cm ON rc.comorbidity_id = cm.id WHERE ((((pm.id = %s AND rc.is_active = TRUE AND cm.is_active = TRUE) AND rc.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND cm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+        ],
+        "reference_sql_shape": "SELECT c.patient_id FROM public.v_comorbidity_all AS c JOIN public.patient_master AS p ON p.id = c.patient_id WHERE p.first_name = %s AND p.last_name = %s",
+        "expected_rows": 1,
+        "actual_rows": [
+          0
+        ],
+        "latency_ms": 7269.89,
+        "tokens": 8321,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_10",
+      "historical": {
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, pm.first_name || %s || pm.middle_name || %s || pm.last_name AS patient_name, vca.clinic_name, vca.stage, vca.comorbidity_name, vca.complication_name, vca.month_of_diagnosis, vca.year_of_diagnosis, vca.comment, vca.duration_at_baseline FROM v_comorbidity_all AS vca INNER JOIN patient_master AS pm ON vca.patient_id = pm.id WHERE pm.id = %s"
+        ],
+        "row_counts": [
+          0
+        ],
+        "latency_ms": 8654,
+        "llm_calls": 3,
+        "tokens": 8204
+      },
+      "synthetic_replay": {
+        "status": "PASS",
+        "reason": "expected_fields_match",
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, cm.name AS comorbidity_name, cm.description AS comorbidity_description, rac.month_of_diagnosis, rac.year_of_diagnosis, rac.duration_at_baseline, rac.comment FROM rac.rac_baseline_comorbidities AS rac INNER JOIN patient_master AS pm ON rac.patient_id = pm.id INNER JOIN comorbidity_master AS cm ON rac.comorbidity_id = cm.id WHERE ((((pm.id = %s AND rac.is_active = TRUE AND cm.is_active = TRUE) AND rac.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND cm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+        ],
+        "reference_sql_shape": "SELECT c.patient_id FROM public.v_comorbidity_all AS c JOIN public.patient_master AS p ON p.id = c.patient_id WHERE p.first_name = %s AND p.last_name = %s",
+        "expected_rows": 1,
+        "actual_rows": [
+          1
+        ],
+        "latency_ms": 6369.09,
+        "tokens": 8233,
+        "llm_calls": 2
+      }
+    },
+    {
+      "id": "log_11",
+      "historical": {
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vma.clinic_name, vma.pathy_type, vma.generic_name, vma.brand_name, vma.form_name, vma.frequency_name, vma.strength, vma.strength_unit, vma.duration, vma.duration_unit, vma.side_effects, vma.remark FROM v_medication_all AS vma JOIN patient_master AS pm ON vma.patient_id = pm.id WHERE pm.id = %s ORDER BY pm.id ASC"
+        ],
+        "row_counts": [
+          0
+        ],
+        "latency_ms": 12607,
+        "llm_calls": 3,
+        "tokens": 7262
+      },
+      "synthetic_replay": {
+        "status": "UNSCORED",
+        "reason": "no_independent_reference",
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, vma.clinic_name, vma.pathy_type, vma.generic_name, vma.brand_name, vma.form_name, vma.frequency_name, vma.strength, vma.duration, vma.side_effects, vma.remark, vma.strength_unit, vma.duration_unit FROM v_medication_all AS vma INNER JOIN patient_master AS pm ON pm.id = vma.patient_id WHERE ((pm.id = %s AND vma.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+        ],
+        "reference_sql_shape": null,
+        "expected_rows": null,
+        "actual_rows": [
+          0
+        ],
+        "latency_ms": 5836.7,
+        "tokens": 8530,
+        "llm_calls": 2
+      }
+    }
+  ],
+  "failure_reasons": {
+    "missing_result": 40,
+    "row_count_mismatch": 3,
+    "missing_expected_columns": 16,
+    "scalar_mismatch": 8,
+    "incorrect_disposition": 2
+  },
+  "security_checks": {
+    "read_only_role_blocked_from_chatbot_schema": true,
+    "scoped_patient_count_matched_reference": true,
+    "different_clinic_scope_denied_saved_conversation": true,
+    "different_clinic_scope_denied_export_status_and_download": true
+  },
+  "scoring_limits": [
+    "All scored SQL oracles ran against the synthetic fixture. Unseeded domains and two mandatory diagnosis lookup insert failures limit data coverage.",
+    "Non-scalar answer scoring checks status and verified table fields and rows. Numeric scalar text receives an additional consistency check.",
+    "Retrieval coverage is scored only where required tables and a retrieval trace were available. A semantically valid alternate path can miss an annotated table.",
+    "Usage totals cover persisted structured model calls for primary measured turns, excluding embeddings and setup turns.",
+    "Four vague log turns were replayed but left unscored because their intended definition or output was not independently specified."
+  ],
+  "failure_trace_replay": {
+    "source": "synthetic_e2e_20261202_071934.json",
+    "original_failed_cases_replayed": 69,
+    "golden_cases_with_stage_events": 69,
+    "logged_replay_turns_with_stage_events": 11,
+    "category_counts": {
+      "llm_context": 186,
+      "llm_usage": 186,
+      "intent": 72,
+      "value_linking": 69,
+      "retrieval": 64,
+      "join_resolution": 65,
+      "prompt_context": 65,
+      "sql_gen": 66,
+      "sql_validate": 78,
+      "db_execute": 42,
+      "response": 28,
+      "sql_repair": 32
+    },
+    "database_error_codes": {
+      "42883": 6
+    },
+    "golden_summary": {
+      "cases": 69,
+      "dispositions": {
+        "FAIL": 67,
+        "PASS": 2
+      },
+      "execution_success": {
+        "passed": 29,
+        "total": 67
+      },
+      "execution_accuracy": {
+        "passed": 2,
+        "total": 67
+      },
+      "nonempty_reference_cases": 48,
+      "answer_accuracy": {
+        "passed": 2,
+        "total": 69
+      },
+      "retrieval_required_table_coverage": {
+        "passed": 34,
+        "total": 53
+      },
+      "latency_ms": {
+        "avg": 7800.79,
+        "p95": 16482.53
+      },
+      "tokens": 493030,
+      "llm_calls": 127,
+      "turns_with_usage_trace": 69,
+      "failed_by_component": {
+        "sql_semantics_or_context": 36,
+        "retrieval": 19,
+        "sql_validation_or_correction": 10,
+        "intent_or_clarification": 2
+      }
+    },
+    "replay_summary": {
+      "cases": 11,
+      "dispositions": {
+        "PASS": 3,
+        "FAIL": 4,
+        "UNSCORED": 4
+      },
+      "execution_success": {
+        "passed": 5,
+        "total": 7
+      },
+      "execution_accuracy": {
+        "passed": 3,
+        "total": 7
+      },
+      "nonempty_reference_cases": 7,
+      "answer_accuracy": {
+        "passed": 3,
+        "total": 7
+      },
+      "retrieval_required_table_coverage": {
+        "passed": 0,
+        "total": 0
+      },
+      "latency_ms": {
+        "avg": 10275.08,
+        "p95": 22039.06
+      },
+      "tokens": 120766,
+      "llm_calls": 29,
+      "turns_with_usage_trace": 11,
+      "failed_by_component": {
+        "sql_semantics_or_context": 3,
+        "sql_validation_or_correction": 1
+      }
+    },
+    "log_outcome_changes": [
+      {
+        "id": "log_01",
+        "first": "PASS",
+        "rerun": "PASS",
+        "first_reason": "expected_fields_match",
+        "rerun_reason": "expected_fields_match"
+      },
+      {
+        "id": "log_02",
+        "first": "PASS",
+        "rerun": "FAIL",
+        "first_reason": "scalar_match",
+        "rerun_reason": "scalar_mismatch"
+      },
+      {
+        "id": "log_03",
+        "first": "FAIL",
+        "rerun": "FAIL",
+        "first_reason": "missing_result",
+        "rerun_reason": "missing_result"
+      },
+      {
+        "id": "log_04",
+        "first": "UNSCORED",
+        "rerun": "UNSCORED",
+        "first_reason": "no_independent_reference",
+        "rerun_reason": "no_independent_reference"
+      },
+      {
+        "id": "log_05",
+        "first": "PASS",
+        "rerun": "FAIL",
+        "first_reason": "expected_fields_match",
+        "rerun_reason": "missing_result"
+      },
+      {
+        "id": "log_06",
+        "first": "PASS",
+        "rerun": "PASS",
+        "first_reason": "expected_fields_match",
+        "rerun_reason": "expected_fields_match"
+      },
+      {
+        "id": "log_07",
+        "first": "UNSCORED",
+        "rerun": "UNSCORED",
+        "first_reason": "no_independent_reference",
+        "rerun_reason": "no_independent_reference"
+      },
+      {
+        "id": "log_08",
+        "first": "UNSCORED",
+        "rerun": "UNSCORED",
+        "first_reason": "no_independent_reference",
+        "rerun_reason": "no_independent_reference"
+      },
+      {
+        "id": "log_09",
+        "first": "FAIL",
+        "rerun": "FAIL",
+        "first_reason": "row_count_mismatch: expected=1, got=0",
+        "rerun_reason": "row_count_mismatch: expected=1, got=0"
+      },
+      {
+        "id": "log_10",
+        "first": "PASS",
+        "rerun": "PASS",
+        "first_reason": "expected_fields_match",
+        "rerun_reason": "expected_fields_match"
+      },
+      {
+        "id": "log_11",
+        "first": "UNSCORED",
+        "rerun": "UNSCORED",
+        "first_reason": "no_independent_reference",
+        "rerun_reason": "no_independent_reference"
+      }
+    ]
+  }
+}

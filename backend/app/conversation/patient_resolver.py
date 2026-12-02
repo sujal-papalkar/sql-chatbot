@@ -4,7 +4,6 @@ Fully driven by catalog metadata (patient_root, column roles: identifier/name_pa
 """
 from __future__ import annotations
 
-import difflib
 import re
 from dataclasses import dataclass
 
@@ -32,6 +31,7 @@ class _PatientSchemaInfo:
     reg_col: str
     name_cols: list[str]
     is_active_col: bool
+    clinic_col: str | None = None
     addr_fq: str | None = None
     addr_fk_src: str | None = None
     addr_fk_dst: str | None = None
@@ -58,6 +58,8 @@ async def _load_patient_schema(conn) -> _PatientSchemaInfo | None:
         tname,
     )
     all_col_names = {str(cr["column_name"]).lower(): str(cr["column_name"]) for cr in col_rows}
+    clinic_columns = [str(cr["column_name"]) for cr in col_rows if cr["role"] == "clinic_ref"]
+    clinic_col = clinic_columns[0] if len(clinic_columns) == 1 else None
     pk_col = ""
     reg_col = ""
     name_cols: list[str] = []
@@ -137,6 +139,7 @@ async def _load_patient_schema(conn) -> _PatientSchemaInfo | None:
         reg_col=reg_col,
         name_cols=name_cols,
         is_active_col=bool(root_row["is_active_col"]),
+        clinic_col=clinic_col,
         addr_fq=addr_fq,
         addr_fk_src=addr_fk_src,
         addr_fk_dst=addr_fk_dst,
@@ -148,6 +151,8 @@ async def _load_patient_schema(conn) -> _PatientSchemaInfo | None:
 async def resolve_patients_before_sql(
     pii: PIITokenizer,
     safe_question: str,
+    *,
+    allowed_clinic_ids: list[int] | None = None,
 ) -> PatientResolutionResult:
     targets = [
         (tok, val)
@@ -163,8 +168,8 @@ async def resolve_patients_before_sql(
     cat_pool = await get_pool()
     async with cat_pool.acquire() as cat_conn:
         schema = await _load_patient_schema(cat_conn)
-    if not schema:
-        return PatientResolutionResult()
+    if not schema or (allowed_clinic_ids and not schema.clinic_col):
+        return PatientResolutionResult(clarification_message="I could not verify a patient in your authorized clinic records.")
 
     pool = await get_readonly_pool()
     resolved_items: list[str] = []
@@ -174,7 +179,7 @@ async def resolve_patients_before_sql(
         full_name_expr = "CONCAT_WS(' ', " + ", ".join(f"pm.{c}" for c in schema.name_cols) + ")"
         addr_join = ""
         addr_select = "''::text AS extra_loc"
-        if schema.addr_fq and schema.addr_fk_src and schema.addr_fk_dst and schema.addr_col:
+        if not allowed_clinic_ids and schema.addr_fq and schema.addr_fk_src and schema.addr_fk_dst and schema.addr_col:
             order_prim = "ORDER BY is_primary DESC NULLS LAST " if schema.addr_has_is_primary else ""
             addr_join = (
                 f"LEFT JOIN LATERAL ("
@@ -185,6 +190,11 @@ async def resolve_patients_before_sql(
             addr_select = f"COALESCE(pam.{schema.addr_col}, '') AS extra_loc"
 
         active_filter = "pm.is_active = TRUE AND " if schema.is_active_col else ""
+        clinic_args = [allowed_clinic_ids] if allowed_clinic_ids else []
+
+        def clinic_filter(parameter: int) -> str:
+            return f"pm.{schema.clinic_col} = ANY(${parameter}::int[]) AND " if clinic_args else ""
+
         resolved_regs: list[str] = []
 
         for tok, raw_val in targets:
@@ -196,10 +206,10 @@ async def resolve_patients_before_sql(
                            {full_name_expr} AS full_name, {addr_select}
                     FROM {schema.fq_table} pm
                     {addr_join}
-                    WHERE {active_filter} pm.{schema.reg_col}::text ILIKE $1
-                    ORDER BY pm.{schema.pk_col};
+                    WHERE {active_filter}{clinic_filter(2)} pm.{schema.reg_col}::text ILIKE $1
+                    ORDER BY pm.{schema.pk_col} LIMIT 9;
                     """,
-                    val,
+                    val, *clinic_args,
                 )
             else:
                 pat = f"%{val}%"
@@ -210,13 +220,13 @@ async def resolve_patients_before_sql(
                            {full_name_expr} AS full_name, {addr_select}
                     FROM {schema.fq_table} pm
                     {addr_join}
-                    WHERE {active_filter} (
+                    WHERE {active_filter}{clinic_filter(2)} (
                         {full_name_expr} ILIKE $1
                         OR {name_ilike}
                     )
-                    ORDER BY pm.{schema.pk_col};
+                    ORDER BY pm.{schema.pk_col} LIMIT 9;
                     """,
-                    pat,
+                    pat, *clinic_args,
                 )
                 # Token-based fallback when user omits middle name (e.g. "shweta patil" -> "Shweta Manoj Patil")
                 if len(rows) == 0:
@@ -234,10 +244,10 @@ async def resolve_patients_before_sql(
                                    {full_name_expr} AS full_name, {addr_select}
                             FROM {schema.fq_table} pm
                             {addr_join}
-                            WHERE {active_filter} ({' AND '.join(tok_clauses)})
-                            ORDER BY pm.{schema.pk_col};
+                            WHERE {active_filter}{clinic_filter(len(tok_params) + 1)} ({' AND '.join(tok_clauses)})
+                            ORDER BY pm.{schema.pk_col} LIMIT 9;
                             """,
-                            *tok_params,
+                            *tok_params, *clinic_args,
                         )
 
             if len(rows) == 0:
@@ -250,11 +260,11 @@ async def resolve_patients_before_sql(
                                {full_name_expr} AS full_name,
                                similarity(lower({full_name_expr}), lower($1)) AS sim
                         FROM {schema.fq_table} pm
-                        WHERE {active_filter.rstrip(' AND ')} { '1=1' if not active_filter else '' }
+                        WHERE {active_filter}{clinic_filter(2)} TRUE
                         ORDER BY sim DESC
                         LIMIT 5;
                         """,
-                        val,
+                        val, *clinic_args,
                     )
                     trgm_rows = [r for r in trgm_rows if float(r["sim"] or 0.0) >= 0.35][:3]
                 except Exception:
@@ -275,28 +285,6 @@ async def resolve_patients_before_sql(
                         options=opts,
                     )
 
-                where_act = "WHERE is_active = TRUE" if schema.is_active_col else ""
-                all_pts = await conn.fetch(
-                    f"SELECT {schema.pk_col} AS pid, {schema.reg_col} AS reg_val, "
-                    f"CONCAT_WS(' ', {', '.join(schema.name_cols)}) AS full_name "
-                    f"FROM {schema.fq_table} {where_act};"
-                )
-                name_map = {r["full_name"].lower(): r for r in all_pts if r["full_name"]}
-                close = difflib.get_close_matches(val.lower(), list(name_map.keys()), n=3, cutoff=0.45)
-                if close:
-                    opts = [
-                        PendingOption(
-                            label=f"{name_map[c]['full_name']} ({name_map[c]['reg_val']})",
-                            value=str(name_map[c]["reg_val"]),
-                            meta={"patient_id": int(name_map[c]["pid"])},
-                        )
-                        for c in close
-                    ]
-                    opts_str = ", ".join(o.label for o in opts)
-                    return PatientResolutionResult(
-                        clarification_message=f"No active patient matched that name. Did you mean: {opts_str}?",
-                        options=opts,
-                    )
                 return PatientResolutionResult(
                     clarification_message="No active patient matched that name or registration identifier. Please check the spelling or provide the registration ID.",
                 )
@@ -317,7 +305,7 @@ async def resolve_patients_before_sql(
                 )
 
             r = rows[0]
-            resolved_items.append(f"{r['reg_val']} (id={r['pid']})")
+            resolved_items.append(f"id={r['pid']}")
             resolved_ids.append(int(r["pid"]))
             resolved_regs.append(str(r["reg_val"]))
 
@@ -346,10 +334,10 @@ async def resolve_patients_before_sql(
                             SELECT cm.*
                             FROM {schema.fq_table} pm
                             JOIN {dst_fq} cm ON cm.{c_row['dst_column']} = pm.{c_row['src_column']}
-                            WHERE pm.{schema.pk_col} = $1
+                            WHERE {clinic_filter(2)} pm.{schema.pk_col} = $1
                             LIMIT 1;
                             """,
-                            resolved_ids[0],
+                            resolved_ids[0], *clinic_args,
                         )
                         if cl_row:
                             for k in ("short_name", "code", "clinic_code", "name"):

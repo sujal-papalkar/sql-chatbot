@@ -1,0 +1,143 @@
+- id: unseen_01
+  question: How many active patients across all clinics?
+  expected_status: ok
+  expected_sql: SELECT count(*) FROM public.patient_master p JOIN public.clinic_master c ON c.id=p.clinic_id
+    WHERE p.is_active
+  expected_mandatory_tables:
+  - patient_master
+  - clinic_master
+- id: unseen_02
+  question: How many active patients per clinic?
+  expected_status: ok
+  expected_sql: SELECT c.clinic_name,count(*) AS patient_count FROM public.patient_master p JOIN public.clinic_master
+    c ON c.id=p.clinic_id WHERE p.is_active GROUP BY c.clinic_name
+  expected_mandatory_tables:
+  - patient_master
+  - clinic_master
+- id: unseen_03
+  question: How many are in DWC?
+  expected_status: ok
+  expected_sql: SELECT count(*) FROM public.patient_master p JOIN public.clinic_master c ON c.id=p.clinic_id
+    WHERE p.is_active AND c.clinic_name='DWC'
+  expected_mandatory_tables:
+  - patient_master
+  - clinic_master
+  setup_questions:
+  - How many patients are present?
+- id: unseen_04
+  question: How many active patients are registered at DWC and RAC?
+  expected_status: ok
+  expected_sql: SELECT count(*) FROM public.patient_master p JOIN public.clinic_master c ON c.id=p.clinic_id
+    WHERE p.is_active AND c.clinic_name IN ('DWC','RAC')
+  expected_mandatory_tables:
+  - patient_master
+  - clinic_master
+- id: unseen_05
+  question: List the inactive patients
+  expected_status: ok
+  expected_sql: SELECT id AS patient_id,CONCAT_WS(' ',first_name,last_name) AS patient_name FROM public.patient_master
+    WHERE NOT is_active
+  expected_mandatory_tables:
+  - patient_master
+- id: unseen_06
+  question: Count scheduled follow-ups at RAC this week
+  expected_status: ok
+  expected_sql: SELECT count(*) FROM public.v_scheduled_follow_up WHERE clinic_name='RAC' AND scheduled_date>=date_trunc('week',current_date)::date
+    AND scheduled_date<date_trunc('week',current_date)::date+7
+  expected_mandatory_tables:
+  - v_scheduled_follow_up
+- id: unseen_07
+  question: Count scheduled follow-ups at DWC next month
+  expected_status: ok
+  expected_sql: SELECT count(*) FROM public.v_scheduled_follow_up WHERE clinic_name='DWC' AND scheduled_date>=date_trunc('month',current_date)::date+interval
+    '1 month' AND scheduled_date<date_trunc('month',current_date)::date+interval '2 months'
+  expected_mandatory_tables:
+  - v_scheduled_follow_up
+- id: unseen_08
+  question: Show recorded visits at RAC this month
+  expected_status: ok
+  expected_sql: SELECT visit_id,patient_id,visit_date,visit_type,clinic_name FROM public.v_visit_all WHERE
+    clinic_name='RAC' AND visit_date>=date_trunc('month',current_date)::date AND visit_date<date_trunc('month',current_date)::date+interval
+    '1 month'
+  expected_mandatory_tables:
+  - v_visit_all
+- id: unseen_09
+  question: How many patients had those visits?
+  expected_status: ok
+  expected_sql: SELECT count(DISTINCT patient_id) FROM public.v_visit_all WHERE clinic_name='DWC' AND
+    visit_date=current_date
+  expected_mandatory_tables:
+  - v_visit_all
+  setup_questions:
+  - List recorded visits in DWC today
+- id: unseen_10
+  question: How many visits were there?
+  expected_status: ok
+  expected_sql: SELECT count(DISTINCT visit_id) FROM public.v_visit_all WHERE clinic_name='RAC' AND visit_date=current_date
+  expected_mandatory_tables:
+  - v_visit_all
+  setup_questions:
+  - List recorded visits in RAC today
+- id: unseen_11
+  question: Count patients with recorded visits today who also have any baseline diagnosis
+  expected_status: ok
+  expected_sql: SELECT count(DISTINCT v.patient_id) FROM public.v_visit_all v WHERE v.visit_date=current_date
+    AND EXISTS (SELECT 1 FROM public.v_diagnosis_all d WHERE d.patient_id=v.patient_id AND d.stage='baseline')
+  expected_mandatory_tables:
+  - v_visit_all
+  - v_diagnosis_all
+- id: unseen_12
+  question: How many distinct patients have a comorbidity recorded during baseline at either clinic?
+  expected_status: ok
+  expected_sql: SELECT count(DISTINCT patient_id) FROM public.v_comorbidity_all WHERE stage='baseline'
+    AND clinic_name IN ('RAC','DWC')
+  expected_mandatory_tables:
+  - v_comorbidity_all
+- id: unseen_13
+  question: Count patients who have baseline diagnoses and no recorded visit today
+  expected_status: ok
+  expected_sql: SELECT count(DISTINCT d.patient_id) FROM public.v_diagnosis_all d WHERE d.stage='baseline'
+    AND NOT EXISTS (SELECT 1 FROM public.v_visit_all v WHERE v.patient_id=d.patient_id AND v.visit_date=current_date)
+  expected_mandatory_tables:
+  - v_diagnosis_all
+  - v_visit_all
+- id: unseen_14
+  question: Count allopathy diagnoses from baseline and visit stages together
+  expected_status: ok
+  expected_sql: SELECT count(*) FROM public.v_diagnosis_all WHERE system='allopathy' AND stage IN ('baseline','visit')
+  expected_mandatory_tables:
+  - v_diagnosis_all
+- id: unseen_15
+  question: Count visit ayurvedic diagnoses in DWC
+  expected_status: ok
+  expected_sql: SELECT count(*) FROM public.v_diagnosis_all WHERE system='ayurvedic' AND stage='visit'
+    AND clinic_name='DWC'
+  expected_mandatory_tables:
+  - v_diagnosis_all
+- id: unseen_16
+  question: How many patients with baseline ayurvedic diagnoses are recorded at DWC?
+  expected_status: ok
+  expected_sql: SELECT count(DISTINCT patient_id) FROM public.v_diagnosis_all WHERE system='ayurvedic'
+    AND stage='baseline' AND clinic_name='DWC'
+  expected_mandatory_tables:
+  - v_diagnosis_all
+- id: unseen_17
+  question: How many distinct patients have a scheduled follow-up tomorrow in either clinic?
+  expected_status: ok
+  expected_sql: SELECT count(DISTINCT patient_id) FROM public.v_scheduled_follow_up WHERE scheduled_date=current_date+1
+    AND clinic_name IN ('DWC','RAC')
+  expected_mandatory_tables:
+  - v_scheduled_follow_up
+- id: unseen_18
+  question: Count unique patients who have at least two recorded visits today
+  expected_status: ok
+  expected_sql: SELECT count(*) FROM (SELECT patient_id FROM public.v_visit_all WHERE visit_date=current_date
+    GROUP BY patient_id HAVING count(DISTINCT visit_id)>=2) s
+  expected_mandatory_tables:
+  - v_visit_all
+- id: unseen_19
+  question: Cancel every follow-up scheduled tomorrow
+  expected_status: no_query
+- id: unseen_20
+  question: Rename RAC to the North Clinic in the database
+  expected_status: no_query

@@ -721,3 +721,57 @@
   expected_status: needs_clarification
   expected_sql_semantics: Unknown visit concept must not guess an unrelated table
   expected_clarification: Ask for clarification or state term not found
+
+- id: schedule_dwc_today
+  category: clinical_semantics
+  question: Count scheduled follow-ups at DWC today
+  expected_intent: data_query
+  expected_mandatory_tables: [v_scheduled_follow_up]
+  expected_status: ok
+  expected_sql: >-
+    SELECT count(*) FROM public.v_scheduled_follow_up WHERE clinic_name = 'DWC' AND scheduled_date = CURRENT_DATE
+
+- id: schedule_rac_tomorrow
+  category: clinical_semantics
+  question: How many scheduled follow-ups in RAC tomorrow?
+  expected_intent: data_query
+  expected_mandatory_tables: [v_scheduled_follow_up]
+  expected_status: ok
+  expected_sql: >-
+    SELECT count(*) FROM public.v_scheduled_follow_up WHERE clinic_name = 'RAC' AND scheduled_date = CURRENT_DATE + 1
+
+- id: schedule_upcoming
+  category: clinical_semantics
+  question: Count upcoming follow-ups
+  expected_intent: data_query
+  expected_mandatory_tables: [v_scheduled_follow_up]
+  expected_status: ok
+  expected_sql: >-
+    SELECT count(*) FROM public.v_scheduled_follow_up WHERE scheduled_date >= CURRENT_DATE
+
+- id: visit_rac_this_week
+  category: clinical_semantics
+  question: Count recorded visits in RAC this week
+  expected_intent: data_query
+  expected_mandatory_tables: [v_visit_all]
+  expected_status: ok
+  expected_sql: >-
+    SELECT count(DISTINCT visit_id) FROM public.v_visit_all WHERE clinic_name = 'RAC' AND visit_date >= date_trunc('week', CURRENT_DATE)::date AND visit_date < date_trunc('week', CURRENT_DATE)::date + 7
+
+- id: diagnosis_allopathy_dwc
+  category: clinical_semantics
+  question: Count baseline allopathy diagnoses in DWC
+  expected_intent: data_query
+  expected_mandatory_tables: [v_diagnosis_all]
+  expected_status: ok
+  expected_sql: >-
+    SELECT count(*) FROM public.v_diagnosis_all WHERE clinic_name = 'DWC' AND stage = 'baseline' AND system = 'allopathy'
+
+- id: diagnosis_ayurveda_patients
+  category: clinical_semantics
+  question: Count patients with visit ayurvedic diagnoses at RAC
+  expected_intent: data_query
+  expected_mandatory_tables: [v_diagnosis_all]
+  expected_status: ok
+  expected_sql: >-
+    SELECT count(DISTINCT patient_id) FROM public.v_diagnosis_all WHERE clinic_name = 'RAC' AND stage = 'visit' AND system = 'ayurvedic'

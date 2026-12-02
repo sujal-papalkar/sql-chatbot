@@ -1,15 +1,17 @@
 """
 FastAPI Application Factory & Lifespan (< 80 lines).
 """
+import asyncio
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import admin, chat, conversations, dev, feedback, files
+from app.catalog.builder import reconcile_catalog_schema_periodically, refresh_catalog_values_periodically
 from app.core.config import settings
 from app.core.db import check_pgvector_production, check_readonly_role_security, close_pool, get_pool
 from app.core.logging import configure_logging, get_request_id, set_request_id
@@ -30,8 +32,23 @@ async def lifespan(_: FastAPI):
     await get_pool()
     await check_readonly_role_security()
     await check_pgvector_production()
-    yield
-    await close_pool()
+    maintenance_tasks = [
+        asyncio.create_task(maintenance(interval))
+        for maintenance, interval in (
+            (refresh_catalog_values_periodically, settings.catalog_value_refresh_seconds),
+            (reconcile_catalog_schema_periodically, settings.catalog_schema_refresh_seconds),
+        )
+        if interval > 0
+    ]
+    try:
+        yield
+    finally:
+        for task in maintenance_tasks:
+            task.cancel()
+        for task in maintenance_tasks:
+            with suppress(asyncio.CancelledError):
+                await task
+        await close_pool()
 
 
 app = FastAPI(title="Clinical NL2SQL Service", version="3.0.0", lifespan=lifespan)

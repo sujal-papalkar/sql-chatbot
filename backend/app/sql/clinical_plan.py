@@ -6,7 +6,7 @@ from typing import ClassVar, Literal
 
 from pydantic import BaseModel
 
-from app.catalog.models import CatalogTable
+from app.catalog.models import CatalogFK, CatalogTable
 from app.llm.schemas import SQLQueryItem
 
 
@@ -22,6 +22,8 @@ _QUERY_VERB = r"how many|count|number of|total number of|show(?: me)?|list|displ
 class PatientQueryPlan(BaseModel):
     operation: Literal["count", "list"]
     status: Literal["active", "inactive", "all"]
+    clinics: tuple[str, ...] = ()
+    group_by_clinic: bool = False
 
     table_name: ClassVar[str] = "patient_master"
 
@@ -29,7 +31,10 @@ class PatientQueryPlan(BaseModel):
     def title(self) -> str:
         return {"active": "Active patients", "inactive": "Inactive patients", "all": "All patients"}[self.status]
 
-    def compile(self, table: CatalogTable) -> SQLQueryItem | None:
+    def compile(
+        self, table: CatalogTable,
+        clinic_source: tuple[CatalogTable, CatalogFK, str] | None = None,
+    ) -> SQLQueryItem | None:
         if (table.schema_name, table.table_name) != ("public", "patient_master"):
             return None
         required = {"id", "is_active"}
@@ -37,82 +42,189 @@ class PatientQueryPlan(BaseModel):
             required.update(("first_name", "last_name"))
         if not required.issubset({column.column_name for column in table.columns}):
             return None
-        where = {"active": " WHERE p.is_active IS TRUE", "inactive": " WHERE p.is_active IS FALSE", "all": ""}[self.status]
+        conditions = {"active": ["p.is_active IS TRUE"], "inactive": ["p.is_active IS FALSE"], "all": []}[self.status]
         projection = "COUNT(p.id) AS patient_count"
         order = ""
         if self.operation == "list":
             projection = "p.id AS patient_id, CONCAT_WS(' ', p.first_name, p.last_name) AS patient_name"
             order = " ORDER BY p.id"
-        return SQLQueryItem(
-            title=self.title if self.operation == "list" else f"{self.title} count",
-            sql=f"SELECT {projection} FROM public.patient_master AS p{where}{order}",
+        join = ""
+        group = ""
+        if self.clinics or self.group_by_clinic:
+            if clinic_source is None:
+                return None
+            lookup, relation, label = clinic_source
+            identifiers = [lookup.schema_name, lookup.table_name, label, relation.src_column, relation.dst_column]
+            if not all(re.fullmatch(r"[a-z_][a-z0-9_]*", name) for name in identifiers):
+                return None
+            join = (
+                f' JOIN "{lookup.schema_name}"."{lookup.table_name}" c'
+                f' ON c."{relation.dst_column}" = p."{relation.src_column}"'
+            )
+            if self.clinics:
+                placeholders = ", ".join(f"${i}" for i in range(1, len(self.clinics) + 1))
+                conditions.append(f'LOWER(c."{label}") IN ({placeholders})')
+            if self.group_by_clinic:
+                projection = f'c."{label}" AS clinic_name, {projection}'
+                group = f' GROUP BY c."{label}" ORDER BY c."{label}"'
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        title = self.title if self.operation == "list" else f"{self.title} count"
+        if self.clinics:
+            title += " in " + " and ".join(name.upper() for name in self.clinics)
+        item = SQLQueryItem(
+            title=title, sql=f"SELECT {projection} FROM public.patient_master AS p{join}{where}{group}{order}",
             counts="records",
         )
+        item._parameters = self.clinics
+        return item
 
 
-def parse_patient_plan(message: str, previous: PatientQueryPlan | None = None) -> PatientQueryPlan | None:
+def _clinic_scope(phrase: str, clinic_names: set[str]) -> tuple[str, ...] | None:
+    def without_generic_words(text: str) -> str:
+        return re.sub(r"\b(?:the|clinics?|clinc|clinicn|clininc)\b", "", text).strip()
+
+    if phrase in clinic_names:
+        return (phrase,)
+    scope = without_generic_words(phrase)
+    if scope == "both":
+        return tuple(sorted(clinic_names)) if len(clinic_names) == 2 else None
+    if scope == "all":
+        return tuple(sorted(clinic_names)) or None
+    parts = [part.strip() for part in re.split(r"\s*(?:,|\band\b)\s*", phrase)]
+    names = tuple(dict.fromkeys(part if part in clinic_names else without_generic_words(part) for part in parts))
+    return names if names and all(name in clinic_names for name in names) else None
+
+
+def parse_patient_plan(
+    message: str, previous: PatientQueryPlan | None = None, *, clinic_names: set[str] | None = None,
+) -> PatientQueryPlan | None:
     question = _normalize_question(message)
     if previous:
+        follow_up = re.fullmatch(r"(?:what about|same for|how many are in|(?:only )?in) (.+)", question)
+        if follow_up and clinic_names:
+            clinics = _clinic_scope(follow_up[1], clinic_names)
+            if clinics is not None:
+                return previous.model_copy(update={"clinics": clinics})
         if question in {"how many is that", "how many are there", "how many patients was that"}:
             return previous.model_copy(update={"operation": "count"})
         if question in {"list them", "show them", "show me the list"}:
-            return previous.model_copy(update={"operation": "list"})
+            return previous.model_copy(update={"operation": "list", "group_by_clinic": False})
         if question in {"what about inactive patients", "what about active patients"}:
             status = "inactive" if "inactive" in question else "active"
             return previous.model_copy(update={"status": status})
-
     match = re.fullmatch(
-        rf"({_QUERY_VERB}) (?:the )?(active|inactive|all) patients"
-        r"(?: (?:are registered|are there))?",
+        rf"({_QUERY_VERB}) (?:the )?(?:(active|inactive|all) )?patients?"
+        r"(?: (?:are )?(?:registered|there|present))?(?: (?:in|at|across) (.+?))?(?: (by|per) clinic)?",
         question,
     )
     if not match:
         return None
     operation = "count" if match[1] in _COUNT_WORDING else "list"
-    return PatientQueryPlan(operation=operation, status=match[2])
+    if not match[2] and operation != "count":
+        return None
+    clinics = _clinic_scope(match[3], clinic_names or set()) if match[3] else ()
+    if clinics is None or (match[4] and operation != "count"):
+        return None
+    return PatientQueryPlan(operation=operation, status=match[2] or "active", clinics=clinics, group_by_clinic=bool(match[4]))
 
 
 class DiagnosisQueryPlan(BaseModel):
-    stage: Literal["baseline", "visit"]
-    system: Literal["allopathy", "ayurvedic"]
+    stage: Literal["baseline", "visit"] | None = None
+    system: Literal["allopathy", "ayurvedic"] | None = None
     operation: Literal["list", "count", "count_patients"] = "list"
     clinic: Literal["DWC", "RAC"] | None = None
     table_name: ClassVar[str] = "v_diagnosis_all"
     status: ClassVar[str] = "active"
 
-    def compile(self, table: CatalogTable) -> SQLQueryItem | None:
+    def compile(self, table: CatalogTable, *, bind_values: bool = False) -> SQLQueryItem | None:
         if (table.schema_name, table.table_name, table.kind) != ("public", self.table_name, "view"):
             return None
-        label = "disease_type_name" if self.system == "allopathy" else "ayurvedic_nidan_name"
+        label = (
+            "disease_type_name" if self.system == "allopathy"
+            else ("ayurvedic_nidan_name" if self.system == "ayurvedic" else "disease_type_name")
+        )
         required = {"patient_id", "clinic_id", "stage", "system"}
         if self.operation == "list":
             required.update(("record_date", label))
+            if self.system is None:
+                required.add("ayurvedic_nidan_name")
         if self.clinic:
             required.add("clinic_name")
         if not required.issubset({column.column_name for column in table.columns}):
             return None
-        predicate = f"d.stage = '{self.stage}' AND d.system = '{self.system}'"
-        title = f"{self.stage.capitalize()} {self.system} diagnoses"
+        predicates: list[str] = []
+        parameters: tuple[str, ...] = ()
+        if self.stage:
+            if bind_values:
+                parameters += (self.stage,)
+                predicates.append(f"d.stage = ${len(parameters)}")
+            else:
+                predicates.append(f"d.stage = '{self.stage}'")
+        if self.system:
+            if bind_values:
+                parameters += (self.system,)
+                predicates.append(f"d.system = ${len(parameters)}")
+            else:
+                predicates.append(f"d.system = '{self.system}'")
+        title_parts = [p for p in (self.stage, self.system or "allopathy and ayurvedic", "diagnoses") if p]
+        title = " ".join(title_parts).capitalize()
         if self.clinic:
-            predicate += f" AND d.clinic_name = '{self.clinic}'"
+            if bind_values:
+                parameters += (self.clinic,)
+                predicates.append(f"d.clinic_name = ${len(parameters)}")
+            else:
+                predicates.append(f"d.clinic_name = '{self.clinic}'")
             title += f" in {self.clinic}"
+        where_clause = f" WHERE {' AND '.join(predicates)}" if predicates else ""
         order = ""
+        from_clause = "public.v_diagnosis_all AS d"
         if self.operation == "count":
             projection = "COUNT(*) AS diagnosis_count"
         elif self.operation == "count_patients":
             projection = "COUNT(DISTINCT d.patient_id) AS patient_count"
             title = f"Patients with {title.lower()}"
         else:
-            projection = f"d.patient_id, d.{label} AS diagnosis, d.record_date"
+            col_names = {column.column_name for column in table.columns}
+            diag_cols = (
+                "d.stage, d.system, d.disease_type_name, d.ayurvedic_nidan_name"
+                if self.system is None
+                else f"d.{label}"
+            )
+            if {"clinic_name", "diagnosis_year"}.issubset(col_names):
+                from_clause = (
+                    "public.v_diagnosis_all AS d "
+                    "JOIN public.patient_master AS p ON d.patient_id = p.id"
+                )
+                projection = (
+                    f"d.patient_id, CONCAT_WS(' ', p.first_name, p.last_name) AS patient_name, "
+                    f"d.clinic_name, {diag_cols}, d.diagnosis_year, d.record_date"
+                )
+            else:
+                projection = f"d.patient_id, {diag_cols}, d.record_date"
             order = f" ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.{label}"
-        return SQLQueryItem(
+        item = SQLQueryItem(
             title=title,
-            sql=f"SELECT {projection} FROM public.v_diagnosis_all AS d WHERE {predicate}{order}",
+            sql=f"SELECT {projection} FROM {from_clause}{where_clause}{order}",
         )
+        item._parameters = parameters
+        return item
 
 
 def parse_diagnosis_plan(message: str) -> DiagnosisQueryPlan | None:
     question = _normalize_question(message)
+    both_match = re.fullmatch(
+        rf"({_QUERY_VERB}) (?:all )?(?:(baseline|visit) )?"
+        r"(?:allopathy and ayurvedic|ayurvedic and allopathy) diagnos(?:is|es)"
+        r"(?: for all patients)?(?: (?:in|at|for) (dwc|rac))?",
+        question,
+    )
+    if both_match:
+        return DiagnosisQueryPlan(
+            stage=both_match[2] or None,
+            system=None,
+            operation="count" if both_match[1] in _COUNT_WORDING else "list",
+            clinic=both_match[3].upper() if both_match[3] else None,
+        )
     match = re.fullmatch(
         rf"({_QUERY_VERB}) (?:all )?(patients with )?(baseline|visit) "
         r"(allopathy|allopathic|ayurveda|ayurvedic) diagnos(?:is|es)(?: (?:in|at|for) (dwc|rac))?",
@@ -145,7 +257,7 @@ class VisitQueryPlan(BaseModel):
     def table_name(self) -> str:
         return "v_scheduled_follow_up" if self.source == "scheduled" else "v_visit_all"
 
-    def compile(self, table: CatalogTable) -> SQLQueryItem | None:
+    def compile(self, table: CatalogTable, *, bind_values: bool = False) -> SQLQueryItem | None:
         if (table.schema_name, table.table_name, table.kind) != ("public", self.table_name, "view"):
             return None
         scheduled = self.source == "scheduled"
@@ -178,8 +290,13 @@ class VisitQueryPlan(BaseModel):
             title = entity
 
         predicates = []
+        parameters: tuple[str, ...] = ()
         if self.clinic:
-            predicates.append(f"v.clinic_name = '{self.clinic}'")
+            if bind_values:
+                predicates.append("v.clinic_name = $1")
+                parameters = (self.clinic,)
+            else:
+                predicates.append(f"v.clinic_name = '{self.clinic}'")
             title += f" in {self.clinic}"
         if self.period:
             month = "DATE_TRUNC('month', CURRENT_DATE)::date"
@@ -205,9 +322,11 @@ class VisitQueryPlan(BaseModel):
                 " ORDER BY v.scheduled_date, v.schedule_source, v.schedule_id"
                 if scheduled else " ORDER BY v.visit_date DESC NULLS LAST, v.visit_id DESC"
             )
-        return SQLQueryItem(
+        item = SQLQueryItem(
             title=title, sql=f"SELECT {projection} FROM public.{self.table_name} AS v{where}{order}",
         )
+        item._parameters = parameters
+        return item
 
 
 _VISIT_PERIOD = r"today|tomorrow|this week|last month|this month|next month"
@@ -232,6 +351,17 @@ def parse_visit_plan(message: str, previous: VisitQueryPlan | None = None) -> Vi
                 period=change[2] or change[3] or previous.period,
                 source=previous.source,
             )
+    fu_records = re.fullmatch(
+        rf"({_QUERY_VERB}) (?:the )?(?:all )?(?:(dwc|rac) )?follow-up visits? records(?: (?:in|at|for) (dwc|rac))?(?: ({_VISIT_PERIOD}))?",
+        question,
+    )
+    if fu_records:
+        return VisitQueryPlan(
+            operation="count" if fu_records[1] in _COUNT_WORDING else "list",
+            clinic=(fu_records[2] or fu_records[3]).upper() if (fu_records[2] or fu_records[3]) else None,
+            period=fu_records[4] or None,
+            source="recorded",
+        )
     match = re.fullmatch(
         rf"({_QUERY_VERB}) "
         r"(?:the )?(?:all )?(recorded visits|patient visits|visits|scheduled follow-ups?|upcoming follow-ups?)"

@@ -96,7 +96,8 @@ async def test_patient_resolver_works_with_renamed_patient_table_and_columns():
         res = await resolve_patients_before_sql(pii, "Show records for <PERSON_1>")
 
     assert res.resolved_ids == [42]
-    assert "SUB-0042 (id=42)" in (res.resolved_block or "")
+    assert res.resolved_regs == ["SUB-0042"]
+    assert "id=42" in (res.resolved_block or "")
 
 
 def test_no_manufacturing_or_unrelated_titles_in_export_templates():

@@ -61,7 +61,7 @@ async def get_readonly_pool() -> asyncpg.Pool:
                 server_settings={"search_path": _search_path(), "statement_timeout": "10s"},
             )
         except Exception as exc:
-            if settings.app_env.lower() == "prod":
+            if settings.app_env.lower() in {"prod", "production"}:
                 raise RuntimeError(f"Read-only pool initialization failed in prod: {exc}") from exc
             logger.warning("Read-only role '%s' unavailable (%s); falling back in dev.", ro_user, exc)
             _ro_pool = await get_pool()
@@ -69,17 +69,25 @@ async def get_readonly_pool() -> asyncpg.Pool:
 
 
 async def check_readonly_role_security() -> None:
-    """Fail startup in prod if the generated-SQL role is a superuser."""
+    """Reject privileged generated-query connections in production."""
     pool = await get_readonly_pool()
     async with pool.acquire() as conn:
-        is_super = await conn.fetchval(
-            "SELECT rolsuper FROM pg_roles WHERE rolname = current_user;"
+        privileges = await conn.fetchrow(
+            """
+            SELECT r.rolsuper, r.rolbypassrls,
+                   EXISTS (
+                     SELECT 1 FROM pg_namespace n
+                     WHERE n.nspname = 'chatbot' AND has_schema_privilege(current_user, n.oid, 'USAGE')
+                   ) AS app_schema_access
+            FROM pg_roles r WHERE r.rolname = current_user;
+            """
         )
-        if is_super and settings.app_env.lower() == "prod":
-            raise RuntimeError(
-                "SECURITY VIOLATION: Generated SQL cannot run as a PostgreSQL superuser in APP_ENV=prod."
-            )
-        if is_super:
+        if settings.app_env.lower() in {"prod", "production"} and (
+            not privileges or privileges["rolsuper"] or privileges["rolbypassrls"] or privileges["app_schema_access"]
+            or not settings.db_readonly_user or settings.db_readonly_user == settings.db_user
+        ):
+            raise RuntimeError("The generated-query role must be separate and have no RLS bypass or chatbot schema access.")
+        if privileges and privileges["rolsuper"]:
             logger.warning("Read-only pool is currently running as superuser (allowed only in dev).")
 
 
@@ -119,16 +127,18 @@ async def close_pool() -> None:
         _pool = None
 
 
-async def explain_query_cost(conn: asyncpg.Connection, sql: str) -> float:
+async def explain_query_cost(conn: asyncpg.Connection, sql: str, parameters: tuple[str, ...] = ()) -> float:
     """Runs EXPLAIN (FORMAT JSON) and returns total plan cost."""
-    row = await conn.fetchval(f"EXPLAIN (FORMAT JSON) {sql}")
+    row = await conn.fetchval(f"EXPLAIN (FORMAT JSON) {sql}", *parameters)
     plan_data = _json.loads(row) if isinstance(row, str) else row
     if isinstance(plan_data, list) and plan_data:
         return float(plan_data[0].get("Plan", {}).get("Total Cost", 0.0))
     return 0.0
 
 
-async def run_readonly_query(sql: str, check_explain: bool = True) -> tuple[list[str], list[dict]]:
+async def run_readonly_query(
+    sql: str, check_explain: bool = True, *, parameters: tuple[str, ...] = (),
+) -> tuple[list[str], list[dict]]:
     """
     Executes generated SQL through the read-only role inside a READ ONLY transaction
     with statement_timeout, PREPARE dry validation, and EXPLAIN cost check.
@@ -145,7 +155,7 @@ async def run_readonly_query(sql: str, check_explain: bool = True) -> tuple[list
                     if check_explain and getattr(settings, "explain_max_cost", 0) > 0:
                         try:
                             async with conn.transaction():
-                                cost = await explain_query_cost(conn, sql)
+                                cost = await explain_query_cost(conn, sql, parameters) if parameters else await explain_query_cost(conn, sql)
                             if cost > settings.explain_max_cost:
                                 raise ValueError(
                                     f"Query plan cost ({cost:.1f}) exceeds allowed limit ({settings.explain_max_cost:.1f}). Please narrow your filters."
@@ -158,7 +168,7 @@ async def run_readonly_query(sql: str, check_explain: bool = True) -> tuple[list
                     try:
                         stmt = await conn.prepare(sql)
                         columns = [a.name for a in stmt.get_attributes()]
-                        records = await stmt.fetch(timeout=settings.query_timeout_seconds)
+                        records = await stmt.fetch(*parameters, timeout=settings.query_timeout_seconds)
                         rows = [dict(r) for r in records]
                         return columns, rows
                     except (asyncio.TimeoutError, asyncpg.QueryCanceledError):

@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from app.catalog.joins import METADATA_FK_COLUMNS
-from app.catalog.snapshot import CatalogSnapshotInfo, compute_catalog_version, diff_snapshots
+from app.catalog.models import is_narrative_field
+from app.catalog.snapshot import compute_catalog_version
 from app.catalog.vocab import build_catalog_vocab
 from app.core.config import settings
 from app.core.db import get_pool
@@ -268,16 +269,83 @@ def _resolve_view_lineage(
     return list(dict.fromkeys(rows))
 
 
+async def _schema_fingerprint(conn: Any, schemas: list[str]) -> str:
+    return await conn.fetchval(
+        """
+        WITH relations AS (
+            SELECT c.oid, c.relkind, n.nspname AS schema_name, c.relname AS relation_name
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = ANY($1::text[]) AND c.relkind IN ('r', 'v', 'm')
+        ),
+        metadata AS (
+            SELECT jsonb_build_array(schema_name, relation_name, relkind,
+                obj_description(oid, 'pg_class'),
+                CASE WHEN relkind IN ('v', 'm') THEN pg_get_viewdef(oid) END) AS item
+            FROM relations
+            UNION ALL
+            SELECT jsonb_build_array(r.schema_name, r.relation_name, a.attname,
+                format_type(a.atttypid, a.atttypmod), a.attnotnull, col_description(r.oid, a.attnum))
+            FROM relations r JOIN pg_attribute a ON a.attrelid = r.oid
+            WHERE a.attnum > 0 AND NOT a.attisdropped
+            UNION ALL
+            SELECT jsonb_build_array(r.schema_name, r.relation_name, k.conname, pg_get_constraintdef(k.oid))
+            FROM relations r JOIN pg_constraint k ON k.conrelid = r.oid
+            UNION ALL
+            SELECT jsonb_build_array(r.schema_name, r.relation_name, pg_get_indexdef(i.indexrelid))
+            FROM relations r JOIN pg_index i ON i.indrelid = r.oid
+        )
+        SELECT md5(coalesce(string_agg(item::text, chr(10) ORDER BY item::text), ''))
+        FROM metadata;
+        """,
+        schemas,
+    )
+
+
+async def reconcile_catalog_schema() -> bool:
+    """Refresh a changed PostgreSQL catalog under a process-independent advisory lock."""
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        lock_sql = "SELECT pg_try_advisory_lock(hashtext('sql-chatbot-schema-reconcile'));"
+        if not await conn.fetchval(lock_sql):
+            return False
+        try:
+            schemas = _schema_list()
+            live = await _schema_fingerprint(conn, schemas)
+            previous = await conn.fetchval(
+                "SELECT value FROM chatbot.catalog_meta WHERE key = 'catalog_schema_fingerprint';"
+            )
+            if live == previous:
+                return False
+            result = await build_catalog(
+                compute_embeddings=bool((settings.openai_api_key or "").strip()),
+                write_proposed_views=False,
+            )
+            return bool(result["complete"])
+        finally:
+            await conn.execute("SELECT pg_advisory_unlock(hashtext('sql-chatbot-schema-reconcile'));")
+
+
+async def reconcile_catalog_schema_periodically(interval: float) -> None:
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            await reconcile_catalog_schema()
+        except Exception as exc:
+            logger.warning("Catalog schema reconciliation failed: %s", type(exc).__name__)
+
+
 async def build_catalog(
     *,
     compute_embeddings: bool = True,
     use_llm_descriptions: bool = False,
+    write_proposed_views: bool = True,
 ) -> dict[str, Any]:
     schemas = _schema_list()
     curated = _load_curated_seed()
     pool = await get_pool()
 
     async with pool.acquire() as conn:
+        discovered_fingerprint = await _schema_fingerprint(conn, schemas)
         has_vector = bool(
             await conn.fetchval("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector');")
         )
@@ -297,6 +365,8 @@ async def build_catalog(
                 c.relkind AS relkind,
                 obj_description(c.oid, 'pg_class') AS table_comment,
                 a.attname AS column_name,
+                NOT a.attnotnull AS is_nullable,
+                col_description(c.oid, a.attnum) AS column_comment,
                 pg_catalog.format_type(a.atttypid, a.atttypmod) AS formatted_type,
                 t.typcategory AS typcategory,
                 EXISTS (
@@ -380,6 +450,8 @@ async def build_catalog(
             grouped[key]["cols"].append(
                 {
                     "name": cname,
+                    "comment": r["column_comment"] or "",
+                    "is_nullable": bool(r["is_nullable"]),
                     "type": (r["formatted_type"] or "text").upper(),
                     "is_pk": bool(r["is_pk"]),
                     "is_array": r["typcategory"] == "A" or (r["formatted_type"] or "").endswith("[]"),
@@ -583,7 +655,11 @@ async def build_catalog(
             rules = c_info.get("business_rules", []) if isinstance(c_info.get("business_rules"), list) else []
             col_names = [c["name"] for c in info["cols"]]
             new_snapshot_cols[tbl] = set(col_names)
-            table_sigs.append(f"{s}.{tbl}:{','.join(col_names)}")
+            table_sigs.append(json.dumps(
+                [s, tbl, kind, rules, desc, [(c["name"], c["type"], c["is_nullable"], c["is_pk"], c["comment"]) for c in info["cols"]]],
+                ensure_ascii=False,
+                sort_keys=True,
+            ))
 
             tbl_domain = table_domains.get(tbl, "general")
             embed_text = f"{tbl} ({tbl_domain}): {desc} Columns: {', '.join(col_names[:25])}"
@@ -595,7 +671,7 @@ async def build_catalog(
             for c in info["cols"]:
                 cname = c["name"]
                 cc = curated_cols.get(cname, {})
-                col_desc = cc.get("description", cname.replace("_", " "))
+                col_desc = cc.get("description") or c["comment"] or cname.replace("_", " ")
                 allowed_vals = cc.get("allowed_values")
                 is_fk_col = (tbl, cname) in fk_src_set
                 col_role = pre_col_roles.get((tbl, cname), "other")
@@ -604,6 +680,8 @@ async def build_catalog(
                     val_idx = existing_reviewed_cols[(tbl, cname)][1]
                 else:
                     val_idx = (col_role in ("label", "category")) and (not c["is_sensitive"]) and (tbl != patient_root_tbl)
+                if is_narrative_field(cname):
+                    val_idx = False
                 if not c["is_sensitive"]:
                     if col_role in ("label", "category", "date", "measure"):
                         primary_display.append(cname)
@@ -621,6 +699,7 @@ async def build_catalog(
                         "value_indexable": val_idx,
                         "reviewed": col_reviewed,
                         "is_pk": c["is_pk"],
+                        "is_nullable": c["is_nullable"],
                         "is_fk": is_fk_col,
                         "is_array": c["is_array"],
                         "is_sensitive": c["is_sensitive"],
@@ -785,16 +864,66 @@ async def build_catalog(
                     view_column_gaps[vname].append(entry)
         for vname, gaps in sorted(view_column_gaps.items()):
             proposed_sql_lines.append(f"-- View '{vname}' omits base clinical columns: {', '.join(gaps[:25])}")
-        if proposed_sql_lines:
+        if proposed_sql_lines and write_proposed_views:
             prop_dir = Path(__file__).resolve().parent.parent.parent / "migrations" / "_proposed"
             prop_dir.mkdir(parents=True, exist_ok=True)
             prop_path = prop_dir / "proposed_unified_views.sql"
             prop_path.write_text("\n".join(proposed_sql_lines) + "\n", encoding="utf-8")
 
-        catalog_version = compute_catalog_version(alembic_rev, table_sigs)
+        column_embeddings: dict[tuple[str, str], str] = {}
+        if compute_embeddings and has_vector and (settings.openai_api_key or "").strip():
+            indexed = {
+                (r["table_name"], r["column_name"]): r["text_hash"]
+                for r in await conn.fetch(
+                    "SELECT table_name, column_name, text_hash FROM chatbot.catalog_columns WHERE embedding IS NOT NULL;"
+                )
+            }
+            searchable_tables = {table["table_name"] for table in table_records if table["kind"] != "security"}
+            pending_columns = [
+                col for col in col_records
+                if not col["is_sensitive"] and col["table_name"] in searchable_tables
+                and indexed.get((col["table_name"], col["column_name"])) != col["text_hash"]
+            ]
+            for start in range(0, len(pending_columns), 64):
+                batch = pending_columns[start : start + 64]
+                try:
+                    vectors, _ = await llm_client.embed_texts([
+                        f"{col['table_name']}.{col['column_name']} ({col['data_type']}): {col['description']}"
+                        for col in batch
+                    ])
+                    for col, vector in zip(batch, vectors, strict=True):
+                        column_embeddings[(col["table_name"], col["column_name"])] = (
+                            "[" + ",".join(f"{value:.6f}" for value in vector) + "]"
+                        )
+                except Exception:
+                    logger.warning("Catalog column embedding batch failed at offset %d", start)
+                    failed_embed_ids.extend(f"{col['table_name']}.{col['column_name']}" for col in batch)
+
+        relationship_sigs = [json.dumps(dict(fk), sort_keys=True, default=str) for fk in fk_rows]
+        view_sigs = [json.dumps([name, sql]) for name, sql in view_defs.items()]
+        catalog_version = compute_catalog_version(alembic_rev, table_sigs + relationship_sigs + view_sigs)
+
+        if not table_records:
+            raise RuntimeError("Catalog discovery returned no tables. Verify the configured clinical schemas.")
 
         # Write catalog tables, columns, FKs, values, examples, synonyms in one transaction
         async with conn.transaction():
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext('sql-chatbot-catalog-values'));")
+            await conn.execute(
+                "DELETE FROM chatbot.catalog_tables WHERE NOT (table_name = ANY($1::text[]));",
+                [table["table_name"] for table in table_records],
+            )
+            await conn.execute(
+                """
+                DELETE FROM chatbot.catalog_columns c
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM unnest($1::text[], $2::text[]) AS live(table_name, column_name)
+                    WHERE live.table_name = c.table_name AND live.column_name = c.column_name
+                );
+                """,
+                [col["table_name"] for col in col_records],
+                [col["column_name"] for col in col_records],
+            )
             for t in table_records:
                 emb = table_embeddings.get(t["table_name"])
                 emb_param = (
@@ -861,6 +990,9 @@ async def build_catalog(
                             display_columns = EXCLUDED.display_columns,
                             is_active_col = EXCLUDED.is_active_col,
                             twin_group = EXCLUDED.twin_group,
+                            embedding = CASE
+                                WHEN catalog_tables.text_hash IS DISTINCT FROM EXCLUDED.text_hash
+                                THEN NULL ELSE catalog_tables.embedding END,
                             text_hash = EXCLUDED.text_hash,
                             tsv = EXCLUDED.tsv,
                             row_count = EXCLUDED.row_count,
@@ -878,8 +1010,8 @@ async def build_catalog(
                     """
                     INSERT INTO chatbot.catalog_columns (
                         table_name, column_name, data_type, role, value_indexable, reviewed,
-                        is_pk, is_fk, is_array, is_sensitive, description, allowed_values, text_hash
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)
+                        is_pk, is_fk, is_array, is_sensitive, description, allowed_values, text_hash, is_nullable
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14)
                     ON CONFLICT (table_name, column_name) DO UPDATE SET
                         data_type = EXCLUDED.data_type,
                         role = CASE WHEN chatbot.catalog_columns.reviewed THEN chatbot.catalog_columns.role ELSE EXCLUDED.role END,
@@ -890,14 +1022,34 @@ async def build_catalog(
                         is_sensitive = EXCLUDED.is_sensitive,
                         description = EXCLUDED.description,
                         allowed_values = EXCLUDED.allowed_values,
-                        text_hash = EXCLUDED.text_hash;
+                        embedding = CASE
+                            WHEN catalog_columns.text_hash IS DISTINCT FROM EXCLUDED.text_hash OR EXCLUDED.is_sensitive
+                            THEN NULL ELSE catalog_columns.embedding END,
+                        text_hash = EXCLUDED.text_hash,
+                        is_nullable = EXCLUDED.is_nullable
+                    WHERE (catalog_columns.data_type, catalog_columns.is_pk, catalog_columns.is_fk,
+                           catalog_columns.is_array, catalog_columns.is_sensitive, catalog_columns.description,
+                           catalog_columns.allowed_values, catalog_columns.text_hash, catalog_columns.is_nullable)
+                      IS DISTINCT FROM
+                          (EXCLUDED.data_type, EXCLUDED.is_pk, EXCLUDED.is_fk, EXCLUDED.is_array,
+                           EXCLUDED.is_sensitive, EXCLUDED.description, EXCLUDED.allowed_values,
+                           EXCLUDED.text_hash, EXCLUDED.is_nullable)
+                       OR (NOT catalog_columns.reviewed AND
+                           (catalog_columns.role, catalog_columns.value_indexable)
+                           IS DISTINCT FROM (EXCLUDED.role, EXCLUDED.value_indexable));
                     """,
                     c["table_name"], c["column_name"], c["data_type"], c["role"],
                     c["value_indexable"], c["reviewed"],
                     c["is_pk"], c["is_fk"], c["is_array"], c["is_sensitive"],
                     c["description"],
                     json.dumps(c["allowed_values"]) if c["allowed_values"] is not None else None,
-                    c["text_hash"],
+                    c["text_hash"], c["is_nullable"],
+                )
+
+            if column_embeddings:
+                await conn.executemany(
+                    "UPDATE chatbot.catalog_columns SET embedding = $3 WHERE table_name = $1 AND column_name = $2;",
+                    [(table, column, vector) for (table, column), vector in column_embeddings.items()],
                 )
 
             await conn.execute("DELETE FROM chatbot.catalog_fks;")
@@ -975,6 +1127,8 @@ async def build_catalog(
 
             # Build catalog_values from lookup tables and value_indexable label/category columns
             await _rebuild_catalog_values(conn, grouped, table_records, col_records, fk_rows)
+            if compute_embeddings and (settings.openai_api_key or "").strip():
+                await _embed_missing_catalog_values(conn, has_vector)
             await _rebuild_catalog_scopes(conn, grouped, table_records, col_records, fk_rows)
 
             # Migrate synonyms from public.chatbot_schema_synonyms if present
@@ -1007,6 +1161,9 @@ async def build_catalog(
                     b_idx,
                 )
 
+            if discovered_fingerprint != await _schema_fingerprint(conn, schemas):
+                raise RuntimeError("PostgreSQL schema changed during discovery. Catalog changes were rolled back.")
+
             if not failed_embed_ids:
                 await conn.execute(
                     """
@@ -1015,6 +1172,14 @@ async def build_catalog(
                     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
                     """,
                     catalog_version,
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO chatbot.catalog_meta (key, value, updated_at)
+                    VALUES ('catalog_schema_fingerprint', $1, now())
+                    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+                    """,
+                    discovered_fingerprint,
                 )
             else:
                 logger.warning("Catalog version NOT marked complete due to %d failed embeddings.", len(failed_embed_ids))
@@ -1027,6 +1192,7 @@ async def build_catalog(
         "columns_indexed": len(col_records),
         "fks_indexed": len(fk_rows),
         "embeddings_computed": len(table_embeddings),
+        "column_embeddings_computed": len(column_embeddings),
         "embeddings_skipped": skipped_embed_count,
         "failed_embeddings": failed_embed_ids,
         "has_pgvector": has_vector,
@@ -1053,7 +1219,7 @@ async def _rebuild_catalog_values(
         tinfo = tbl_meta.get(tbl)
         if not tinfo or tinfo["kind"] in ("security", "patient_root"):
             continue
-        if c["role"] not in ("label", "category") or not c["value_indexable"] or c["is_sensitive"]:
+        if c["role"] not in ("label", "category") or not c["value_indexable"] or c["is_sensitive"] or is_narrative_field(cname):
             continue
         # Index columns on lookup/FK-target tables, unified views (Fix 3), or reviewed columns
         is_lookup_or_view = tinfo["kind"] in ("lookup", "view") or tbl in fk_targets
@@ -1061,41 +1227,136 @@ async def _rebuild_catalog_values(
             continue
         schema = schema_by_tbl.get(tbl, tinfo["schema_name"])
         try:
-            distinct_cnt = await conn.fetchval(
-                f"SELECT COUNT(DISTINCT {cname}) FROM {schema}.{tbl} WHERE {cname} IS NOT NULL;"
-            )
-            if not distinct_cnt or int(distinct_cnt) > max_distinct:
-                continue
-            rows = await conn.fetch(
-                f"SELECT DISTINCT {cname} AS val FROM {schema}.{tbl} WHERE {cname} IS NOT NULL ORDER BY 1 LIMIT $1;",
-                max_distinct,
-            )
-            entity_type = tbl if tinfo["kind"] == "view" else tbl.replace("_lookup", "")
-            vals_list: list[str] = []
-            for r in rows:
-                val = str(r["val"]).strip()
-                if len(val) < 2:
-                    continue
-                vals_list.append(val)
+            source = ".".join('"' + identifier.replace('"', '""') + '"' for identifier in (schema, tbl))
+            field = '"' + cname.replace('"', '""') + '"'
+            active_only = " AND is_active IS TRUE" if tinfo.get("is_active_col") else ""
+            async with conn.transaction():
+                rows = await conn.fetch(
+                    f"SELECT DISTINCT {field} AS val FROM {source} "
+                    f"WHERE {field} IS NOT NULL{active_only} ORDER BY 1 LIMIT $1;",
+                    max_distinct + 1,
+                )
+                vals_list = [] if len(rows) > max_distinct else sorted({
+                    str(row["val"]).strip() for row in rows if len(str(row["val"]).strip()) >= 2
+                })
+                entity_type = tbl if tinfo["kind"] == "view" else tbl.removesuffix("_lookup")
                 await conn.execute(
+                    """
+                    DELETE FROM chatbot.catalog_values
+                    WHERE entity_type = $1 AND target_table = $2 AND target_column = $3
+                      AND NOT (normalized_value = ANY($4::text[]));
+                    """,
+                    entity_type, tbl, cname, [val.lower() for val in vals_list],
+                )
+                await conn.executemany(
                     """
                     INSERT INTO chatbot.catalog_values (entity_type, value, normalized_value, target_table, target_column)
                     VALUES ($1, $2, $3, $4, $5)
                     ON CONFLICT DO NOTHING;
                     """,
-                    entity_type, val, val.lower(), tbl, cname,
+                    [(entity_type, val, val.lower(), tbl, cname) for val in vals_list],
                 )
-            if vals_list and tinfo["kind"] == "view":
-                await conn.execute(
-                    """
-                    UPDATE chatbot.catalog_columns
-                    SET allowed_values = $1::jsonb
-                    WHERE table_name = $2 AND column_name = $3;
-                    """,
-                    json.dumps(vals_list), tbl, cname,
-                )
+                if tinfo["kind"] == "view":
+                    await conn.execute(
+                        """
+                        UPDATE chatbot.catalog_columns
+                        SET allowed_values = $1::jsonb
+                        WHERE table_name = $2 AND column_name = $3 AND NOT reviewed;
+                        """,
+                        json.dumps(vals_list) if vals_list else None, tbl, cname,
+                    )
         except Exception as exc:
             logger.debug("Skipping value indexing for %s.%s: %s", tbl, cname, exc)
+
+
+async def _embed_missing_catalog_values(conn: Any, has_vector: bool = True) -> int:
+    """Compute embeddings for distinct catalog_values rows missing an embedding."""
+    if not (settings.openai_api_key or "").strip():
+        return 0
+    rows = await conn.fetch(
+        "SELECT DISTINCT value FROM chatbot.catalog_values WHERE embedding IS NULL AND length(trim(value)) > 0;"
+    )
+    values = [str(r["value"]) for r in rows]
+    if not values:
+        return 0
+    updated = 0
+    batch_size = max(64, int(getattr(settings, "embed_batch_size", 256) or 256))
+    for i in range(0, len(values), batch_size):
+        batch = values[i : i + batch_size]
+        try:
+            vecs, _ = await llm_client.embed_texts(batch)
+            for val, v in zip(batch, vecs):
+                emb_val = ("[" + ",".join(f"{x:.6f}" for x in v) + "]") if has_vector else v
+                await conn.execute(
+                    "UPDATE chatbot.catalog_values SET embedding = $1 WHERE value = $2 AND embedding IS NULL;",
+                    emb_val,
+                    val,
+                )
+                updated += 1
+        except Exception as exc:
+            logger.warning("Catalog value embedding batch failed: %s", exc)
+    return updated
+
+
+async def refresh_catalog_values(*, minimum_interval: float = 0) -> bool:
+    """Refresh indexed lookup values, coordinating concurrent server workers through PostgreSQL."""
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            locked = await conn.fetchval(
+                "SELECT pg_try_advisory_xact_lock(hashtext('sql-chatbot-catalog-values'));"
+            )
+            if not locked:
+                return False
+            if minimum_interval and await conn.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM chatbot.catalog_meta
+                    WHERE key = 'catalog_values_refreshed'
+                      AND updated_at > now() - $1::double precision * interval '1 second'
+                );
+                """,
+                minimum_interval,
+            ):
+                return False
+            tables = [dict(row) for row in await conn.fetch(
+                """SELECT table_name, schema_name, kind, is_active_col
+                FROM chatbot.catalog_tables
+                WHERE $1::double precision = 0 OR kind IN ('master', 'lookup');""",
+                minimum_interval,
+            )]
+            columns = [dict(row) for row in await conn.fetch(
+                """SELECT table_name, column_name, role, value_indexable, reviewed, is_sensitive
+                FROM chatbot.catalog_columns WHERE value_indexable AND NOT is_sensitive;"""
+            )]
+            foreign_keys = await conn.fetch("SELECT DISTINCT dst_table FROM chatbot.catalog_fks;")
+            await _rebuild_catalog_values(conn, {}, tables, columns, foreign_keys)
+            await conn.execute(
+                """
+                DELETE FROM chatbot.validated_sql_templates
+                WHERE context_key IN (
+                    SELECT context_key FROM chatbot.validated_sql_templates
+                    WHERE expires_at <= now() ORDER BY expires_at LIMIT 1000
+                );
+                """
+            )
+            await conn.execute(
+                """
+                INSERT INTO chatbot.catalog_meta (key, value, updated_at)
+                VALUES ('catalog_values_refreshed', '', now())
+                ON CONFLICT (key) DO UPDATE SET updated_at = EXCLUDED.updated_at;
+                """
+            )
+            return True
+
+
+async def refresh_catalog_values_periodically(interval: float) -> None:
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            await refresh_catalog_values(minimum_interval=interval)
+        except Exception as exc:
+            logger.warning("Periodic catalog value refresh failed: %s", type(exc).__name__)
 
 
 async def _rebuild_catalog_scopes(

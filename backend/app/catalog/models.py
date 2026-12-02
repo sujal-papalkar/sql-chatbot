@@ -4,6 +4,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
+def is_narrative_field(name: str) -> bool:
+    """Distinguish narrative fields from coded and master-data value sources."""
+    words = set(name.casefold().replace("-", "_").split("_"))
+    return bool(words & {"comment", "comments", "note", "notes", "remark", "remarks", "narrative", "freeform"})
+
+
 class CatalogColumn(BaseModel):
     table_name: str
     column_name: str
@@ -14,6 +20,7 @@ class CatalogColumn(BaseModel):
         "id",
     ] = "category"
     value_indexable: bool = False
+    is_nullable: bool | None = None
     is_pk: bool = False
     is_fk: bool = False
     is_array: bool = False

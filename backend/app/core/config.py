@@ -1,4 +1,6 @@
 from pathlib import Path
+
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 _ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
@@ -49,6 +51,7 @@ class Settings(BaseSettings):
     preview_rows: int = 101
     export_max_rows: int = 10000
     query_timeout_seconds: int = 8
+    sql_correction_attempts: int = Field(default=2, ge=0, le=5)
     chat_timeout_seconds: float = 40.0
     explain_max_cost: float = 50000.0
     rate_limit_per_minute: int = 30
@@ -88,6 +91,8 @@ class Settings(BaseSettings):
     patient_reg_column: str = ""
     domain_prefix_min_tables: int = 2
     value_index_max_distinct: int = 300
+    catalog_value_refresh_seconds: float = Field(default=300, ge=0)
+    catalog_schema_refresh_seconds: float = Field(default=900, ge=0)
 
     # --- Externalized Pricing, Timeouts & TTLs (P3) ---
     model_pricing: dict[str, dict[str, float]] = {

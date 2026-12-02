@@ -11,7 +11,7 @@ import re
 
 import tiktoken
 
-from app.catalog.models import BuiltPrompt, CatalogColumn, RetrievalResult, RetrievedTable
+from app.catalog.models import BuiltPrompt, CatalogColumn, RetrievalResult, RetrievedTable, is_narrative_field
 from app.core.config import settings
 
 logger = logging.getLogger("sql_chatbot.catalog.prompt_builder")
@@ -80,7 +80,7 @@ def _format_table_block(
         if c.is_array:
             flags.append("array")
         flag_s = f"|{'|'.join(flags)}" if flags else ""
-        if include_values and c.allowed_values:
+        if include_values and c.allowed_values and not is_narrative_field(c.column_name):
             shown = c.allowed_values if len(c.allowed_values) <= 30 else c.allowed_values[:8]
             vals_s = f" values={shown}"
         else:
@@ -93,7 +93,7 @@ def _format_table_block(
     fk_cols = [c.column_name for c in cols if c.is_fk and c.column_name.lower() not in ("patient_id", "clinic_id", "hospital_id", "created_by", "updated_by")]
     if fk_cols:
         lines.append("  fk_label_joins_required (LEFT JOIN master & select .name): " + ", ".join(fk_cols))
-    if include_rules and t.business_rules:
+    if include_rules and t.reviewed and t.business_rules:
         lines.append("  BUSINESS RULES:")
         for br in t.business_rules[:4]:
             lines.append(f"    • {br}")
@@ -110,6 +110,7 @@ def build_schema_prompt(
     clinic_or_scope_explicit: bool = False,
     record_scope: str | None = None,
     group_terms: list[tuple[str, list[tuple[str, str, str]]]] | None = None,
+    required_fields: set[tuple[str, str]] | None = None,
 ) -> BuiltPrompt:
     budget = token_budget if token_budget is not None else settings.prompt_token_budget
     q_words = set(re.findall(r"[a-z0-9]+", question.lower()))
@@ -129,49 +130,17 @@ def build_schema_prompt(
                 join_columns.setdefault(table, set()).add(column)
 
     sorted_tables = sorted(retrieval.tables, key=lambda r: r.score, reverse=True)
-    # B5 / Fix 4: Always hide covered base tables when a covering view is present
-    # (keep patient_master only if another raw non-view table in sorted_tables needs it to join).
-    if base_to_views:
-        present = {rt.table.table_name for rt in sorted_tables}
-        tbl_lookup = {rt.table.table_name: rt.table for rt in sorted_tables}
-        has_raw_table = any(
-            rt.table.kind == "table" and not any(cv in present for cv in base_to_views.get(rt.table.table_name, []))
-            for rt in sorted_tables
-        )
-
-        def _asks_unexposed_col(tbl_name: str, covering_views: list[str]) -> bool:
-            base_ct = tbl_lookup.get(tbl_name)
-            if not base_ct:
-                return False
-            exposed: set[str] = set()
-            for cv in covering_views:
-                if cv in tbl_lookup:
-                    exposed.update(c.column_name.lower() for c in tbl_lookup[cv].columns)
-            for c in base_ct.columns:
-                cl = c.column_name.lower()
-                if c.is_sensitive or cl in exposed:
-                    continue
-                col_tokens = {w for w in cl.split("_") if len(w) > 3}
-                if len(col_tokens) >= 2 and col_tokens.issubset(q_words):
-                    return True
-            return False
-
-        filtered_tables = [
-            rt for rt in sorted_tables
-            if not any(cv in present for cv in base_to_views.get(rt.table.table_name, []))
-            or rt.table.table_name in join_columns
-            or (rt.table.kind == "patient_root" and has_raw_table)
-            or _asks_unexposed_col(rt.table.table_name, [cv for cv in base_to_views.get(rt.table.table_name, []) if cv in present])
-        ]
-        if filtered_tables:
-            sorted_tables = filtered_tables
+    protected = group_columns | (required_fields or set())
+    protected_tables = {table for table, _ in protected}
     # Prepare per-table column lists sorted by relevance (never include sensitive columns)
     table_cols: dict[str, list[CatalogColumn]] = {}
     for rt in sorted_tables:
+        hits = {source.removeprefix("column:") for source in rt.evidence if source.startswith("column:")}
         non_sens = [c for c in rt.table.columns if not c.is_sensitive]
         non_sens.sort(
             key=lambda c: (
-                (rt.table.table_name, c.column_name) in group_columns,
+                (rt.table.table_name, c.column_name) in protected,
+                c.column_name in hits,
                 _col_relevance(c, q_words),
             ),
             reverse=True,
@@ -180,7 +149,7 @@ def build_schema_prompt(
 
     dropped: list[str] = []
     active_tables = list(sorted_tables)
-    include_examples = True
+    include_examples = False
     include_rules = True
 
     def _assemble(include_joins: bool = True, include_values: bool = True) -> str:
@@ -263,10 +232,10 @@ def build_schema_prompt(
             required = join_columns.get(rt.table.table_name, set())
             removable = [
                 i for i, c in enumerate(cols)
-                if not c.is_pk and not c.is_fk and c.column_name not in required and c.column_name != "is_active" and c.column_name.lower() not in disp_set
+                if (rt.table.table_name, c.column_name) not in protected and not c.is_pk and not c.is_fk and c.column_name not in required and c.column_name != "is_active" and c.column_name.lower() not in disp_set
             ]
             if not removable:
-                removable = [i for i, c in enumerate(cols) if not c.is_pk and not c.is_fk and c.column_name not in required and c.column_name != "is_active"]
+                removable = [i for i, c in enumerate(cols) if (rt.table.table_name, c.column_name) not in protected and not c.is_pk and not c.is_fk and c.column_name not in required and c.column_name != "is_active"]
             if len(cols) > 3 and removable:
                 drop_idx = removable[-1]
                 removed_c = cols.pop(drop_idx)
@@ -299,8 +268,11 @@ def build_schema_prompt(
                 neighbors[left].add(right)
                 neighbors[right].add(left)
         # Remove weak endpoints before a bridge used by the remaining tables.
+        removable_tables = [i for i, rt in enumerate(active_tables) if rt.table.table_name not in protected_tables]
+        if not removable_tables:
+            break
         index = min(
-            range(len(active_tables)),
+            removable_tables,
             key=lambda i: (
                 len(neighbors[active_tables[i].table.table_name]) > 1,
                 -i,
@@ -318,10 +290,17 @@ def build_schema_prompt(
     # Hard ceiling fallback: drop allowed_values / remaining non-PK columns if 1 table still exceeds tight budget
     if tok_count > budget and active_tables:
         for rt in active_tables:
-            table_cols[rt.table.table_name] = table_cols.get(rt.table.table_name, [])[:2]
+            columns = table_cols.get(rt.table.table_name, [])
+            required = join_columns.get(rt.table.table_name, set())
+            pinned = [
+                column for column in columns
+                if column.is_pk or column.column_name in required
+                or (rt.table.table_name, column.column_name) in protected
+            ]
+            table_cols[rt.table.table_name] = pinned or columns[:2]
         text = _assemble(include_joins=False, include_values=False)
         tok_count = count_tokens(text)
-    if tok_count > budget and _ENC is not None:
+    if tok_count > budget and _ENC is not None and not protected:
         ids = _ENC.encode(text)[:budget]
         text = _ENC.decode(ids)
         tok_count = count_tokens(text)
