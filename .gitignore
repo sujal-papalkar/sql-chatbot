@@ -1,6 +1,50 @@
-scratch/
+# Environment & Credentials
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*
+*secret*
+
+# Database Dumps & Patient Data
+*.dump
+*.sql.bak
+*.bak
+*patient_data*
+
+# Logs
 logs/
 backend/logs/
 *.log
+
+# Python Caches & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+venv/
+.venv/
+env/
+
+# Frontend Dependencies & Build Output
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+
+# Generated Artifacts, Eval Outputs & Archives
+tmp_reports/
+backend/app/tmp_reports/
+backend/evals/results/
+*.xlsx
+*.pdf
+*.docx
 *.zip
+scratch/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

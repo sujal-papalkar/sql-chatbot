@@ -21,15 +21,27 @@ jobs:
       - name: Syntax & import check
         run: |
           cd backend
-          python -m py_compile app/main.py app/nl2sql.py app/sql_guard.py app/schema_context.py app/schema_discovery.py app/snapshot.py app/db.py
-      - name: Run golden routing tests (offline)
+          python -m compileall -q app
+      - name: Run offline unit tests
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_NAME: ${{ secrets.DB_NAME }}
-          DB_USER: ${{ secrets.DB_USER }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY || 'ci-dummy-key' }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'ci-dummy-secret' }}
+          DB_HOST: ${{ secrets.DB_HOST || 'localhost' }}
+          DB_NAME: ${{ secrets.DB_NAME || 'ci_dummy' }}
+          DB_USER: ${{ secrets.DB_USER || 'ci' }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci' }}
         run: |
           cd backend
-          python golden_test_set.py
+          pytest -q \
+            tests/test_sql_guard.py \
+            tests/test_query_requirements.py \
+            tests/test_centralized_logger.py \
+            tests/test_execution_workflow.py \
+            tests/test_feedback_verification.py \
+            tests/test_p3_config_and_pgvector.py \
+            tests/test_clinical_plan.py \
+            tests/test_schema_join_context.py \
+            tests/test_intent_rules.py \
+            tests/test_group_grounding.py \
+            tests/test_export_intent.py \
+            tests/test_query_clarification.py

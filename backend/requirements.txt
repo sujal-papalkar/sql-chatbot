@@ -16,6 +16,8 @@ pandas==3.1.1
 openpyxl==3.1.5
 python-docx==1.2.0
 matplotlib==3.11.2
+snowballstemmer==3.1.1
+symspellpy==6.10.2
 pytest==9.2.0
 pytest-asyncio==1.5.0
 langgraph==1.2.25
