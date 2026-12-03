@@ -1,0 +1,327 @@
+{
+  "database": "rasayu_nlq_eval_44c9f79f",
+  "model": "gpt-6.2-sol",
+  "batch": "runtime_targeted",
+  "cases": [
+    {
+      "id": "base_08",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": {
+        "1": 1,
+        "2": 1
+      },
+      "returned_rows_by_clinic": {
+        "1": 1,
+        "2": 1
+      },
+      "reference_sources": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "comorbidity_name"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 363,
+          "intent_ms": 10333,
+          "patient_ms": 0,
+          "sql_gen_ms": 4181,
+          "retrieval_ms": 88
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2387,
+            "completion_tokens": 179,
+            "total_tokens": 2566
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 4168,
+            "completion_tokens": 236,
+            "total_tokens": 4404
+          }
+        ],
+        "tokens": 6970,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.5
+        },
+        "prompt_context": {
+          "tables": [
+            "comorbidity_master",
+            "v_comorbidity_all",
+            "dwc_baseline_comorbidities",
+            "patient_master",
+            "comorbidity_complication_master"
+          ],
+          "tokens": 1877,
+          "columns": {
+            "patient_master": [
+              "id",
+              "transfer_from_clinic_id",
+              "patient_status_id",
+              "marital_status_id",
+              "consent_taken_by_physician_id",
+              "clinic_id",
+              "title_id",
+              "race_id",
+              "occupation_id",
+              "nationality_id",
+              "lead_id",
+              "id_proof_id",
+              "enquiry_id",
+              "economic_class_id",
+              "annual_family_income_id",
+              "status_of_insurance",
+              "gender",
+              "current_patient_status",
+              "current_occupation_status",
+              "blood_group",
+              "protocol_email_sent_on",
+              "date_of_registration",
+              "date_of_lead",
+              "date_of_initial_diagnosis",
+              "date_of_history",
+              "date_of_enquiry",
+              "date_of_death",
+              "consent_taken_date",
+              "case_summary_pdf_generated_date_v2",
+              "case_summary_pdf_generated_date",
+              "birth_date",
+              "age_in_years",
+              "rh_factor",
+              "rcc_no",
+              "rac_occupation",
+              "language_preference",
+              "is_last_month_notification_sent",
+              "is_application_picked",
+              "faq_listened",
+              "ed_no",
+              "awareness_of_disease",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by",
+              "phone_number_not_available",
+              "phone_number",
+              "patient_email_availability",
+              "patient_contact_availability",
+              "not_willing_to_give_phone_number",
+              "not_willing_to_give_email_id",
+              "middle_name",
+              "last_name",
+              "first_name",
+              "email_not_available"
+            ],
+            "v_comorbidity_all": [
+              "patient_id",
+              "complication_name",
+              "comorbidity_name",
+              "comment",
+              "clinic_name",
+              "stage",
+              "year_of_diagnosis",
+              "month_of_diagnosis",
+              "clinic_id",
+              "duration_at_baseline"
+            ],
+            "comorbidity_master": [
+              "id",
+              "hospital_id",
+              "clinic_id",
+              "name",
+              "description",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by"
+            ],
+            "dwc_baseline_comorbidities": [
+              "id",
+              "updated_by",
+              "patient_id",
+              "hospital_id",
+              "created_by",
+              "complications_id",
+              "comorbidity_id",
+              "clinic_id",
+              "comment",
+              "year_of_diagnosis",
+              "month_of_diagnosis",
+              "duration_at_baseline",
+              "current_duration",
+              "updated_on",
+              "is_active",
+              "created_on"
+            ],
+            "comorbidity_complication_master": [
+              "id",
+              "hospital_id",
+              "clinic_id",
+              "name",
+              "description",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by"
+            ]
+          },
+          "relationships": [
+            "JOIN `dwc_baseline_comorbidities` (dbc) ON `patient_master`.id = `dwc_baseline_comorbidities`.patient_id [can multiply patient_master rows]",
+            "JOIN `comorbidity_master` (cm) ON `dwc_baseline_comorbidities`.comorbidity_id = `comorbidity_master`.id [at most one target per source row from dwc_baseline_comorbidities]",
+            "JOIN `v_comorbidity_all` (vca) ON `patient_master`.id = `v_comorbidity_all`.patient_id [can multiply patient_master rows]",
+            "JOIN `comorbidity_complication_master` (ccm) ON `dwc_baseline_comorbidities`.complications_id = `comorbidity_complication_master`.id [at most one target per source row from dwc_baseline_comorbidities]"
+          ],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2387,
+          "completion_tokens": 179,
+          "total_tokens": 2566,
+          "latency_ms": 7366
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 4168,
+          "completion_tokens": 236,
+          "total_tokens": 4404,
+          "latency_ms": 4117
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "WITH diabetes AS (SELECT vca.patient_id, STRING_AGG(DISTINCT vca.comorbidity_name, %s ORDER BY vca.comorbidity_name) AS diabetes_labels FROM v_comorbidity_all AS vca WHERE vca.comorbidity_name ILIKE %s GROUP BY vca.patient_id) SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, pm.rcc_no, pm.ed_no, d.diabetes_labels FROM diabetes AS d JOIN patient_master AS pm ON pm.id = d.patient_id WHERE pm.is_active = TRUE ORDER BY patient_name, pm.id"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 2
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 2,
+          "total_ms": 16219,
+          "llm_calls": 2,
+          "total_tokens": 6970
+        }
+      ],
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "WITH diabetes AS (SELECT vca.patient_id, STRING_AGG(DISTINCT vca.comorbidity_name, %s ORDER BY vca.comorbidity_name) AS diabetes_labels FROM v_comorbidity_all AS vca WHERE vca.comorbidity_name ILIKE %s AND vca.clinic_id IN (%s, %s) GROUP BY vca.patient_id) SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, pm.rcc_no, pm.ed_no, d.diabetes_labels AS comorbidity_name FROM diabetes AS d JOIN patient_master AS pm ON pm.id = d.patient_id WHERE pm.is_active = TRUE AND pm.clinic_id IN (%s, %s) ORDER BY patient_name, pm.id LIMIT %s"
+      ],
+      "rows": 2,
+      "reference_rows": 2,
+      "elapsed_s": 16.38,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6970
+    }
+  ],
+  "expected_ids": [
+    "base_08"
+  ],
+  "wall_s": 16.39
+}

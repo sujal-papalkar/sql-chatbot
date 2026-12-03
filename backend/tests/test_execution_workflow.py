@@ -60,7 +60,7 @@ async def test_authorization_failure_stops_without_repair(monkeypatch):
 @pytest.mark.asyncio
 async def test_correction_budget_is_enforced(monkeypatch):
     query = AsyncMock(side_effect=asyncpg.UndefinedColumnError("private details"))
-    repair = AsyncMock(return_value=(SQLRepairResult(sql="SELECT missing FROM patient_master"), None))
+    repair = AsyncMock(return_value=(SQLRepairResult(sql="SELECT other_missing FROM patient_master"), None))
     monkeypatch.setattr(executor.settings, "sql_correction_attempts", 1)
     monkeypatch.setattr(executor, "run_readonly_query", query)
     monkeypatch.setattr(executor, "repair_sql", repair)
@@ -117,6 +117,8 @@ async def test_turn_graph_protects_question_before_answer(monkeypatch):
     assert answer.await_args.kwargs["safe_message"] == "<PERSON_1>"
     assert answer.await_args.kwargs["user"].allowed_clinic_ids == [12]
     assert repo.get_or_create_conversation.await_args.kwargs["title"] == "Clinical query"
+    assert answer.await_count == 1
+    assert repo.get_or_create_conversation.await_count == 1
 
 
 
@@ -374,3 +376,38 @@ async def test_grounded_empty_result_is_reviewed_and_preserved(monkeypatch):
     assert result.rows == [{"total": 0}]
     query.assert_awaited_once()
     review.assert_awaited_once()
+
+
+def test_context_expansion_is_bounded_and_fails_closed():
+    from app.catalog.retrieval import context_route
+
+    assert context_route(missing=("visit date",), expansions=0, limit=1, ambiguous=False) == "expand"
+    assert context_route(missing=("visit date",), expansions=1, limit=1, ambiguous=False) == "uncovered"
+    assert context_route(missing=(), expansions=1, limit=1, ambiguous=False) == "continue"
+
+
+def test_provider_budget_resets_and_enforces_turn_limits():
+    from app.llm.budget import ProviderBudget, current_budget, provider_budget
+    from app.core.errors import BudgetExhausted
+
+    budget = ProviderBudget(max_calls=2, max_tokens=100)
+    with provider_budget(budget):
+        assert current_budget.get() is budget
+        budget.reserve()
+        budget.tokens = 100
+        with pytest.raises(BudgetExhausted):
+            budget.reserve()
+    assert current_budget.get() is None
+    assert budget.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_unchanged_correction_stops_without_reexecuting(monkeypatch):
+    query = AsyncMock(side_effect=asyncpg.UndefinedColumnError("private"))
+    repair = AsyncMock(return_value=(SQLRepairResult(sql="select missing from patient_master"), None))
+    monkeypatch.setattr(executor, "run_readonly_query", query)
+    monkeypatch.setattr(executor, "repair_sql", repair)
+    with pytest.raises(RepairExhausted, match="same candidate"):
+        await execute_candidate("SELECT missing FROM patient_master")
+    query.assert_awaited_once()
+    repair.assert_awaited_once()

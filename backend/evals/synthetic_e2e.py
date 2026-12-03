@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import hashlib
 import logging
 import math
 import re
@@ -82,9 +83,12 @@ class SanitizedStageCapture(logging.Handler):
             sql = record.args[-1] if record.args else None
             if isinstance(sql, list):
                 event["candidate_sql_shapes"] = [redacted_sql(item) for item in sql]
-        if stage in {"sql_validate", "db_execute", "sql_repair", "llm_usage", "response"}:
+        if stage in {
+            "sql_validate", "db_execute", "sql_repair", "llm_usage", "response",
+            "supervisor_retrieval", "supervisor_verification", "supervisor_budget", "supervisor_understanding",
+        }:
             for key, value in re.findall(
-                r"\b(status|sqlstate|attempt|attempts|row_count|rows|prompt_tokens|completion_tokens|total_tokens|latency_ms|total_ms|llm_calls|task)=([a-zA-Z0-9_]+)",
+                r"\b(status|sqlstate|attempt|attempts|row_count|rows|prompt_tokens|completion_tokens|total_tokens|latency_ms|total_ms|llm_calls|task|decision|issues|correction|expansions|missing_count|calls|tokens)=([a-zA-Z0-9_]+)",
                 record.getMessage(),
             ):
                 event[key] = int(value) if value.isdigit() else value
@@ -178,21 +182,24 @@ async def check_case(client, pool, case, user, cid=None):
         verdict, reason = "FAIL", f"http_{status_code}"
     elif oracle_error:
         verdict, reason = "UNSCORED", f"reference_{oracle_error}"
+    elif oracle and not expected and not case.get("intentional_empty"):
+        verdict, reason = "UNSCORED", "accidental_empty_reference"
     elif oracle:
-        if len(actual) != 1:
-            result_match, reason = False, "missing_result" if not actual else "unexpected_result_sections"
-        elif set(oracle_columns) - set(actual[0].get("columns", [])) and not (
+        if not actual:
+            result_match, reason = False, "missing_result"
+        elif any(set(oracle_columns) - set(section.get("columns", [])) for section in actual) and not (
+            len(actual) == 1 and
             len(oracle_columns) == len(actual[0].get("columns", [])) == 1 and len(expected) == 1
         ):
             result_match, reason = False, "missing_expected_columns"
         else:
-            result_match, reason = _results_match(actual[0].get("rows", []), expected)
+            result_match, reason = _results_match([row for section in actual for row in section.get("rows", [])], expected)
         reply = payload.get("answer", "")
         answer_match = bool(result_match and payload.get("status") == "ok" and reply.strip())
         if answer_match and len(expected) == 1 and len(expected[0]) == 1:
             expected_value = next(iter(expected[0].values()))
-            if isinstance(expected_value, int):
-                answer_match = bool(re.search(rf"(?<!d){expected_value}(?!d)", reply))
+            if isinstance(expected_value, int) and not isinstance(expected_value, bool):
+                answer_match = bool(re.search(rf"(?<![\d-]){expected_value}(?!\d)", reply))
         verdict = "PASS" if result_match and answer_match else "FAIL"
         if result_match and not answer_match:
             reason = "answer_did_not_reflect_result"
@@ -226,8 +233,19 @@ async def check_case(client, pool, case, user, cid=None):
             responsible = "answer_composition"
         else:
             responsible = "sql_semantics_or_context"
+    if verdict == "FAIL":
+        if reason == "incorrect_disposition":
+            responsible = "intent_understanding"
+        elif reason == "answer_did_not_reflect_result":
+            responsible = "response_generation"
+        elif trace.get("error_category") == "guard_rejected":
+            responsible = "sql_validation"
+        elif reason == "missing_expected_columns" and not (missing or lost):
+            responsible = "sql_generation_projection"
+        elif responsible in {"context_selection", "retrieval", "sql_semantics_or_context", "sql_validation_or_correction"}:
+            responsible = "unconfirmed_" + responsible
     record = {
-        "id": case["id"], "question": question, "status": verdict, "reason": reason,
+        "id": case["id"], "module": case.get("category") or case["id"].split("_")[0], "status": verdict, "reason": reason,
         "component": responsible, "http_status": status_code, "chat_status": payload.get("status"),
         "latency_ms": latency, "reference_rows": len(expected) if oracle and not oracle_error else None,
         "reference_sql_shape": redacted_sql(oracle) if oracle else None,
@@ -252,7 +270,16 @@ def summarize(records):
     assessed_retrieval = [r for r in records if r["missing_retrieval_tables"] is not None]
     with_trace = [r for r in records if r["trace"]]
     latencies = [r["latency_ms"] for r in records if r["latency_ms"] is not None]
+    provider_events = [
+        event for row in records for event in row.get("stage_events", [])
+        if event["stage"] == "supervisor_budget"
+    ]
     return {
+        "provider_budget_observed": {
+            "turns": len(provider_events),
+            "calls_including_embeddings_and_retries": sum(event.get("calls", 0) for event in provider_events),
+            "reported_tokens_including_embeddings": sum(event.get("tokens", 0) for event in provider_events),
+        },
         "cases": len(records),
         "dispositions": dict(Counter(r["status"] for r in records)),
         "execution_success": {"passed": sum(bool(r["actual_columns"]) for r in ref), "total": len(ref)},
@@ -272,6 +299,11 @@ async def main(options):
     if not re.fullmatch(r"rasayu_nlq_eval_[a-f0-9]{8}", options.database):
         raise SystemExit("This evaluation requires a dedicated synthetic database.")
     settings.db_name = options.database
+    settings.sql_model = "gpt-6.2-sol"
+    mode = getattr(options, "mode", None)
+    if mode:
+        settings.nl2sql_controlled_projections = mode in {"C", "D"}
+        settings.nl2sql_typed_plans_enabled = mode != "C"
     # Prevent console or file handlers from recording raw model inputs and SQL.
     root = logging.getLogger()
     for handler in root.handlers[:]:
@@ -284,7 +316,19 @@ async def main(options):
     pipeline.configure_logging = lambda: None
     await get_readonly_pool()
     pool = await get_pool()
-    base = yaml.safe_load(options.golden.read_text(encoding="utf-8"))
+    golden_text = options.golden.read_text(encoding="utf-8")
+    dataset_hash = hashlib.sha256(golden_text.encode("utf-8")).hexdigest()
+    base = yaml.safe_load(golden_text)
+    configuration = {
+        "supervisor": False,
+        "projections": settings.nl2sql_controlled_projections,
+        "typed_plans": settings.nl2sql_typed_plans_enabled,
+        "parallel": options.parallel,
+        "intent_model": settings.intent_model,
+        "sql_model": settings.sql_model or settings.openai_model,
+        "repair_model": settings.repair_model or settings.openai_retry_model,
+        "embedding_model": settings.embedding_model,
+    }
     if options.golden == GOLDEN and len(base) != 150:
         raise RuntimeError("Unexpected golden corpus size")
     selected_ids = None
@@ -292,23 +336,69 @@ async def main(options):
         prior = json.loads(options.failed_source.read_text(encoding="utf-8"))
         selected_ids = {case["id"] for case in prior["golden"] if case["status"] == "FAIL"}
         base = [case for case in base if case["id"] in selected_ids]
+    case_source = getattr(options, "case_source", None)
+    if case_source:
+        source_report = json.loads(case_source.read_text(encoding="utf-8"))
+        requested_ids = {case["id"] for case in source_report.get("cases", source_report.get("golden", []))}
+        base = [case for case in base if case["id"] in requested_ids]
+        if len(base) != len(requested_ids):
+            raise ValueError("The development case IDs must exist in the selected golden dataset.")
+    def normalized(text):
+        return " ".join(re.findall(r"\w+", text.casefold()))
+
+    held_out = {normalized(case["question"]) for case in base}
+    held_out.update(normalized(turn) for case in base for turn in case.get("setup_questions", []))
+    async with pool.acquire() as conn:
+        examples = await conn.fetch("SELECT id, question FROM chatbot.catalog_examples WHERE verified")
+        excluded = [row["id"] for row in examples if normalized(row["question"]) in held_out]
+        if excluded:
+            await conn.execute("UPDATE chatbot.catalog_examples SET verified=FALSE WHERE id=ANY($1::uuid[])", excluded)
     gate = asyncio.Semaphore(options.parallel)
     golden_results, replay_results = [], []
-    run_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    run_tag = f"{timestamp}_{uuid.uuid4().hex[:8]}"
     out = GOLDEN.parent / "results" / f"synthetic_e2e_{run_tag}.json"
     out.parent.mkdir(exist_ok=True)
+    case_ids = sorted(case["id"] for case in base)
+    resume = getattr(options, "resume", None)
+    if resume:
+        if not options.skip_replay:
+            raise ValueError("Resume requires --skip-replay because historical questions share conversation state.")
+        existing = json.loads(resume.read_text(encoding="utf-8"))
+        if (
+            existing["database"] != options.database or existing["dataset"] != options.golden.name
+            or existing.get("architecture_mode") != mode or existing.get("planned_case_ids") != case_ids
+            or existing.get("dataset_sha256", dataset_hash) != dataset_hash
+            or existing.get("configuration", configuration) != configuration
+            or existing.get("parallel") != options.parallel
+            or existing.get("scoring_version") != 3
+        ):
+            raise ValueError("The saved fixture, dataset, architecture, or case IDs differ.")
+        golden_results = list(existing["golden"])
+        completed_ids = {row["id"] for row in golden_results}
+        base = [case for case in base if case["id"] not in completed_ids]
+        out = resume
 
     def checkpoint():
-        out.write_text(json.dumps({
+        checkpoint_path = out.with_suffix(".tmp")
+        checkpoint_path.write_text(json.dumps({
             "database": options.database,
             "dataset": options.golden.name,
             "checkpoint": options.label,
+            "architecture_mode": mode,
+            "parallel": options.parallel,
+            "planned_case_ids": case_ids,
+            "dataset_sha256": dataset_hash,
+            "scoring_version": 3,
+            "held_out_examples_excluded": len(excluded),
+            "configuration": configuration,
             "rerun_failed_only": selected_ids is not None,
             "golden_summary": summarize(golden_results),
             "replay_summary": summarize(replay_results),
             "golden": golden_results,
             "replay": replay_results,
         }, indent=2, default=str), encoding="utf-8")
+        checkpoint_path.replace(out)
 
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as client:
@@ -358,6 +448,9 @@ async def main(options):
             await asyncio.gather(*futures)
     finally:
         checkpoint()
+        if excluded:
+            async with pool.acquire() as conn:
+                await conn.execute("UPDATE chatbot.catalog_examples SET verified=TRUE WHERE id=ANY($1::uuid[])", excluded)
         await close_pool()
     print(f"Sanitized report: {out.name}")
     print(json.dumps({"golden": summarize(golden_results), "replay": summarize(replay_results)}))
@@ -367,6 +460,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--database", required=True)
     parser.add_argument("--failed-source", type=Path)
+    parser.add_argument("--case-source", type=Path)
+    parser.add_argument("--mode", choices=("A", "C", "D"))
+    parser.add_argument("--resume", type=Path)
     parser.add_argument("--golden", type=Path, default=GOLDEN)
     parser.add_argument("--label", default="")
     parser.add_argument("--skip-replay", action="store_true")

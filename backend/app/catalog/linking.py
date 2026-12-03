@@ -12,6 +12,7 @@ import asyncio
 import calendar
 import logging
 import re
+from difflib import SequenceMatcher
 import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -112,6 +113,35 @@ class LinkingOutcome:
     @property
     def linked(self) -> list[LinkedEntity]:
         return self.resolved_values
+
+
+def _label_tokens(text: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"[^\W_]+|[+-]", text.casefold(), flags=re.UNICODE))
+
+
+def _value_identity(candidate: LinkCandidate, phrases: tuple[str, ...]) -> int:
+    """Return strength of whole-label evidence. Rank alone cannot establish equivalence."""
+    if candidate.source_type == "learned":
+        return 3 if candidate.score_breakdown.get("trgm") == 1.0 else 0
+    if candidate.source_type != "value":
+        return 0
+    label = _label_tokens(candidate.normalized_value)
+    if not label:
+        return 0
+    for phrase in phrases:
+        words = _label_tokens(phrase)
+        if words == label:
+            return 3
+    for phrase in phrases:
+        words = _label_tokens(phrase)
+        if len(words) != len(label) or not words:
+            continue
+        differing = [(word, target) for word, target in zip(words, label) if word != target]
+        if len(differing) == 1:
+            word, target = differing[0]
+            if min(len(word), len(target)) >= 5 and SequenceMatcher(None, word, target).ratio() >= 0.86:
+                return 2
+    return 0
 
 
 def _stem_tokens(text: str) -> list[str]:
@@ -407,7 +437,7 @@ async def unified_search(
     for r in merged.values():
         if r["source_type"] in {"value", "learned"} and is_narrative_field(r["target_column"] or ""):
             continue
-        if allowed_scope is not None and r["source_type"] == "value":
+        if allowed_scope is not None and r["source_type"] in {"value", "learned"}:
             t_base = (r["target_table"] or "").split(".")[-1].lower()
             if t_base and t_base not in allowed_scope:
                 continue
@@ -416,6 +446,10 @@ async def unified_search(
         stem_s = (len(q_stems & cand_stems) / len(q_stems)) if (q_stems and cand_stems) else 0.0
         if stem_s >= 1.0 and r["source_type"] in ("value", "learned", "synonym"):
             stem_s = 1.0
+        # Prevent single generic modifier (e.g. 'positive' from 'O+' -> 'O positive') from matching unrelated multi-word values like 'HER2 Positive Carcinoma'
+        if r["source_type"] == "value" and len(q_stems) == 1 and len(cand_stems) >= 3 and trgm_s < 0.85:
+            trgm_s *= 0.40
+            stem_s *= 0.40
         vec_s = float(r["vec_sim"]) if not vector_disabled else 0.0
         if r["source_type"] == "learned" and trgm_s >= 0.85:
             stem_s = max(stem_s, trgm_s)
@@ -521,6 +555,8 @@ async def link_spans(
         best_score = -1.0
         best_ngram = norm_phrase
         group_candidates: dict[tuple[str, str, str], LinkCandidate] = {}
+        equivalent: dict[tuple[str, str, str], tuple[int, LinkCandidate, str]] = {}
+        identity_phrases = (raw_phrase, norm_phrase) if len(_label_tokens(norm_phrase)) <= len(_label_tokens(raw_phrase)) else (raw_phrase,)
 
         for ng, info_factor in ngrams[:10]:
             cands = await unified_search(ng, limit=10, vector_status=vector_status)
@@ -534,6 +570,17 @@ async def link_spans(
                     previous = group_candidates.get(key)
                     if previous is None or candidate.score > previous.score:
                         group_candidates[key] = candidate
+            for candidate in cands:
+                strength = _value_identity(candidate, identity_phrases)
+                if candidate.source_type == "learned" and _label_tokens(ng) not in {
+                    _label_tokens(phrase) for phrase in identity_phrases
+                }:
+                    strength = 0
+                if strength:
+                    key = (candidate.target_table, candidate.target_column, candidate.value.casefold())
+                    current = equivalent.get(key)
+                    if current is None or (strength, candidate.score) > (current[0], current[1].score):
+                        equivalent[key] = (strength, candidate, ng)
             adj_top = cands[0].score * info_factor
             if adj_top > best_score:
                 best_score = adj_top
@@ -571,154 +618,50 @@ async def link_spans(
             unresolved_terms.append((raw_phrase, []))
             continue
 
-        top = best_cands[0]
-        # Fix 3: If user term/stem is a prefix of 2+ distinct values in the top value family
-        # (e.g. "diabetes" -> "Type 2 Diabetes Mellitus", "Gestational Diabetes"), resolve as ILIKE '%stem%'
-        if top.source_type in ("value", "learned"):
-            stems = _stem_tokens(best_ngram)
-            stem_tok = stems[0] if stems else best_ngram.lower()
-            if len(stem_tok) >= 4:
-                same_fam_vals = {
-                    c.value.strip().lower(): c
-                    for c in best_cands
-                    if c.source_type in ("value", "learned")
-                    and c.target_table == top.target_table
-                    and c.target_column == top.target_column
-                    and any(
-                        w.startswith(stem_tok) or w.startswith(best_ngram.lower())
-                        for w in re.findall(r"[a-z0-9]+", c.normalized_value.lower())
-                    )
-                }
-                if len(same_fam_vals) >= 2:
-                    resolved_values.append(
-                        LinkedEntity(
-                            raw=raw_phrase,
-                            matched_ngram=best_ngram,
-                            resolved_value=f"ILIKE '%{stem_tok}%'",
-                            target_table=top.target_table,
-                            target_column=top.target_column,
-                            entity_type=top.entity_type,
-                            source_type=top.source_type,
-                            score=top.score,
-                        )
-                    )
-                    if top.target_table and top.target_table not in schema_evidence:
-                        schema_evidence.append(top.target_table)
-                    continue
-
-        same_kind_cands = [
-            c for c in best_cands[1:]
-            if (c.source_type in ("value", "learned")) == (top.source_type in ("value", "learned"))
-            and c.value.lower() != top.value.lower()
-        ]
-        runner_up_score = same_kind_cands[0].score if same_kind_cands else 0.0
-        margin = top.score - runner_up_score
-
-        if top.score >= settings.link_accept_score and (
-            top.source_type in ("table", "column", "synonym")
-            or not same_kind_cands
-            or margin >= settings.link_margin
-        ):
-            le = LinkedEntity(
-                raw=raw_phrase,
-                matched_ngram=best_ngram,
-                resolved_value=top.value,
-                target_table=top.target_table,
-                target_column=top.target_column,
-                entity_type=top.entity_type,
-                source_type=top.source_type,
-                score=top.score,
+        if equivalent:
+            ordered = sorted(equivalent.values(), key=lambda item: (item[0], item[1].score), reverse=True)
+            strength, top, matched_phrase = ordered[0]
+            alternative = next(
+                (candidate for level, candidate, _ in ordered[1:]
+                 if level == strength and candidate.value.casefold() != top.value.casefold()
+                 and top.score - candidate.score < settings.link_margin),
+                None,
             )
-            if top.source_type in ("value", "learned"):
-                resolved_values.append(le)
-            else:
-                schema_concepts.append(le)
-            if top.target_table and top.target_table not in schema_evidence:
-                schema_evidence.append(top.target_table)
-        elif top.score >= settings.link_ask_score and top.source_type in ("value", "learned"):
-            val_cands = [c for c in best_cands if c.source_type in ("value", "learned")]
-            # Dedupe by lower(value)
-            deduped_opts: list[LinkCandidate] = []
-            seen_vals: set[str] = set()
-            for c in val_cands:
-                vl = c.value.strip().lower()
-                if vl not in seen_vals:
-                    seen_vals.add(vl)
-                    deduped_opts.append(c)
-
-            # Check if user's term/stem is a prefix of 2+ candidates in the same table.column family
-            stems = _stem_tokens(best_ngram)
-            stem_tok = stems[0] if stems else best_ngram.lower()
-            prefix_matches_by_family: dict[tuple[str, str], list[LinkCandidate]] = {}
-            any_prefix_match = False
-            for c in deduped_opts:
-                words = re.findall(r"[a-z0-9]+", c.normalized_value.lower())
-                if any(w.startswith(stem_tok) or w.startswith(best_ngram.lower()) for w in words):
-                    any_prefix_match = True
-                    fam = (c.target_table, c.target_column)
-                    prefix_matches_by_family.setdefault(fam, []).append(c)
-
-            # If 2+ candidates in the same table.column family match the prefix/stem, resolve as ILIKE '%stem%' instead of asking
-            best_fam = max(prefix_matches_by_family.items(), key=lambda kv: len(kv[1]), default=None)
-            if best_fam and len(best_fam[1]) >= 2:
-                rep_cand = best_fam[1][0]
-                resolved_values.append(
-                    LinkedEntity(
-                        raw=raw_phrase,
-                        matched_ngram=best_ngram,
-                        resolved_value=f"ILIKE '%{stem_tok}%'",
-                        target_table=rep_cand.target_table,
-                        target_column=rep_cand.target_column,
-                        entity_type=rep_cand.entity_type,
-                        source_type=rep_cand.source_type,
-                        score=rep_cand.score,
-                    )
-                )
-                if rep_cand.target_table and rep_cand.target_table not in schema_evidence:
-                    schema_evidence.append(rep_cand.target_table)
+            if alternative is not None:
+                unresolved_terms.append((raw_phrase, [top, alternative]))
                 continue
-
-            # Ask only when candidates span different columns/entity types and none is a prefix match
-            distinct_families = {(c.target_table, c.target_column, c.entity_type) for c in deduped_opts}
-            if len(distinct_families) > 1 and not any_prefix_match:
-                logger.info(
-                    "[STAGE:value_linking] status=ambiguous ask_raw=%s options=%s vector_disabled=%s",
-                    raw_phrase,
-                    [o.value for o in deduped_opts[:4]],
-                    vector_status["disabled"],
-                )
-                return LinkingOutcome(
-                    status="ambiguous",
-                    resolved_values=resolved_values,
-                    schema_concepts=schema_concepts,
-                    group_terms=group_terms,
-                    ask_raw=raw_phrase,
-                    ask_options=deduped_opts[:4],
-                    schema_evidence_tables=schema_evidence,
-                    trace=trace,
-                    vector_disabled=vector_status["disabled"],
-                )
-            # Otherwise resolve to the top candidate instead of blocking with clarification
-            resolved_values.append(
-                LinkedEntity(
-                    raw=raw_phrase,
-                    matched_ngram=best_ngram,
-                    resolved_value=top.value,
-                    target_table=top.target_table,
-                    target_column=top.target_column,
-                    entity_type=top.entity_type,
-                    source_type=top.source_type,
-                    score=top.score,
-                )
-            )
+            resolved_values.append(LinkedEntity(
+                raw=raw_phrase, matched_ngram=matched_phrase, resolved_value=top.value,
+                target_table=top.target_table, target_column=top.target_column,
+                entity_type=top.entity_type, source_type=top.source_type, score=top.score,
+            ))
             if top.target_table and top.target_table not in schema_evidence:
                 schema_evidence.append(top.target_table)
-        else:
-            # Fail open before SQL: pass as unresolved_term
+            continue
+
+        schema = next((candidate for candidate in best_cands if candidate.source_type in {"table", "column", "synonym"}), None)
+        if schema and schema.score >= settings.link_accept_score:
+            schema_concepts.append(LinkedEntity(
+                raw=raw_phrase, matched_ngram=best_ngram, resolved_value=schema.value,
+                target_table=schema.target_table, target_column=schema.target_column,
+                entity_type=schema.entity_type, source_type=schema.source_type, score=schema.score,
+            ))
+            if schema.target_table and schema.target_table not in schema_evidence:
+                schema_evidence.append(schema.target_table)
+        # Related values are useful for discovery but never become a filter or a fixed source.
+        if not schema or any(candidate.source_type in {"value", "learned"} for candidate in best_cands):
             unresolved_terms.append((raw_phrase, best_cands[:3]))
-            for c in best_cands[:2]:
-                if c.target_table and c.target_table not in schema_evidence:
-                    schema_evidence.append(c.target_table)
+            # Keep independent lexical evidence for source discovery. A parent
+            # phrase inside a catalog label does not establish a filter value.
+            for candidate in best_cands:
+                if candidate.source_type != "value" or not candidate.target_table:
+                    continue
+                label = set(_label_tokens(candidate.normalized_value))
+                if any(
+                    (words := set(_label_tokens(phrase))) and words <= label
+                    for phrase in identity_phrases
+                ) and candidate.target_table not in schema_evidence:
+                    schema_evidence.append(candidate.target_table)
 
     logger.info(
         "[STAGE:value_linking] resolved=%s schema_concepts=%s group_terms=%s unresolved=%s vector_disabled=%s",

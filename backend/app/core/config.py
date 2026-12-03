@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     # Task-routed models
     intent_model: str = "gpt-4o-mini"
-    sql_model: str = "gpt-4o-mini"
+    sql_model: str = "gpt-6.2-sol"
     repair_model: str = "gpt-4o-mini"
     planner_model: str = "gpt-4o-mini"
     embedding_model: str = "text-embedding-3-small"
@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     query_timeout_seconds: int = 8
     sql_correction_attempts: int = Field(default=2, ge=0, le=5)
     chat_timeout_seconds: float = 40.0
+    nl2sql_controlled_projections: bool = False
+    nl2sql_typed_plans_enabled: bool = True
+    nl2sql_context_expansions: int = Field(default=1, ge=0, le=2)
     explain_max_cost: float = 50000.0
     rate_limit_per_minute: int = 30
     allowed_tables_file: str = _DEFAULT_ALLOWED_TABLES
@@ -98,6 +101,7 @@ class Settings(BaseSettings):
     model_pricing: dict[str, dict[str, float]] = {
         "text-embedding-3-small": {"input": 0.02, "output": 0.0},
         "gpt-4o-mini": {"input": 0.15, "output": 0.60},
+        "gpt-6.2-sol": {"input": 2.00, "output": 10.00},
         "gpt-4o": {"input": 2.50, "output": 10.00},
     }
     llm_timeout_seconds: float = 30.0

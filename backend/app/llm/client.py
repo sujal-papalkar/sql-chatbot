@@ -16,6 +16,7 @@ from typing import Type, TypeVar
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI, RateLimitError
 from pydantic import BaseModel
 
+from app.llm.budget import current_budget
 from app.core.config import settings
 from app.core.logger import sanitize_for_log
 from app.llm.prompts import PROMPT_VERSION
@@ -95,25 +96,34 @@ class LLMClient:
                 sanitize_for_log(user_prompt, max_len=2500),
             )
 
+        request_options = (
+            {"max_completion_tokens": max_tokens}
+            if task == "sql" and model == "gpt-6.2-sol"
+            else {"temperature": temperature, "max_tokens": max_tokens}
+        )
+        budget = current_budget.get()
         for attempt in range(3):
+            if budget:
+                budget.reserve()
             try:
                 resp = await self._get_client().beta.chat.completions.parse(
                     model=model,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
                     messages=[
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": user_prompt},
                     ],
                     response_format=response_model,
+                    **request_options,
                 )
-                parsed = resp.choices[0].message.parsed
-                if parsed is None:
-                    raise ValueError(f"LLM returned empty parsed output for {task}")
                 usage = resp.usage
                 pt = int(usage.prompt_tokens) if usage else 0
                 ct = int(usage.completion_tokens) if usage else 0
                 tt = int(usage.total_tokens) if usage else (pt + ct)
+                if budget:
+                    budget.tokens += tt
+                parsed = resp.choices[0].message.parsed
+                if parsed is None:
+                    raise ValueError(f"LLM returned empty parsed output for {task}")
                 meta = LLMCallMeta(
                     call_name=task,
                     model=model,
@@ -147,9 +157,14 @@ class LLMClient:
         if not texts:
             return [], 0
         model = self.model_for_task("embedding")
+        budget = current_budget.get()
+        if budget:
+            budget.reserve()
         resp = await self._get_client().embeddings.create(model=model, input=texts)
         vectors = [d.embedding for d in sorted(resp.data, key=lambda x: x.index)]
         tokens = int(resp.usage.total_tokens) if resp.usage else 0
+        if budget:
+            budget.tokens += tokens
         for t, v in zip(texts, vectors):
             if len(self._embed_cache) >= 1024:
                 self._embed_cache.clear()

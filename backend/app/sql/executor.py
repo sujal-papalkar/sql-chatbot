@@ -20,6 +20,7 @@ from app.llm.client import LLMCallMeta, llm_client
 from app.llm.schemas import SQLIntentReview, SQLQueryItem
 from app.pii.guard import PIITokenizer
 from app.sql.guard import SQLGuardError, SQLSchemaError, validate_and_rewrite_sql
+from app.sql.projections import canonical_projection_aliases, filtered_display_fields, missing_projections
 from app.sql.repair import repair_sql
 from app.sql.verifier import verify_result
 
@@ -57,6 +58,7 @@ class QueryExecutionState(TypedDict, total=False):
     columns: list[str]
     rows: list[dict[str, Any]]
     result: ExecutedQueryResult
+    prompt: BuiltPrompt
 
 
 _CORRECTABLE_DB_ERRORS = {
@@ -70,19 +72,37 @@ _CORRECTABLE_DB_ERRORS = {
 }
 
 
-def _omitted_grounded_fields(sql: str, required: set[tuple[str, str]]) -> set[tuple[str, str]]:
+def _omitted_grounded_fields(
+    sql: str,
+    required: set[tuple[str, str]],
+    catalog: dict[str, CatalogTable] | None = None,
+    view_sources: dict[str, set[str]] | None = None,
+) -> set[tuple[str, str]]:
     if not required:
         return set()
     parsed = sqlglot.parse_one(sql, read="postgres")
     seen: set[tuple[str, str]] = set()
+    used_views: set[str] = set()
     for scope in traverse_scope(parsed):
         sources = {alias.lower(): source.name.lower() for alias, source in scope.sources.items() if isinstance(source, exp.Table)}
+        for tbl in sources.values():
+            if (catalog and tbl in catalog and catalog[tbl].kind == "view") or tbl.startswith("v_"):
+                used_views.add(tbl)
         for column in scope.columns:
             if column.table.lower() in sources:
                 seen.add((sources[column.table.lower()], column.name.lower()))
             elif not column.table and len(sources) == 1:
                 seen.add((next(iter(sources.values())), column.name.lower()))
-    return required - seen
+    omitted: set[tuple[str, str]] = set()
+    for req_tbl, req_col in required - seen:
+        if used_views:
+            # Unified views pre-join lookup/master tables; do not demand raw master columns when a covering view is queried.
+            is_lookup = bool(catalog and req_tbl in catalog and catalog[req_tbl].kind in ("lookup", "master"))
+            covered_by_view = any(req_tbl in (view_sources or {}).get(v, set()) for v in used_views)
+            if covered_by_view or is_lookup:
+                continue
+        omitted.add((req_tbl, req_col))
+    return omitted
 
 
 def _has_independent_section_join(sql: str, catalog: dict[str, CatalogTable], relationships: list[Any]) -> bool:
@@ -113,17 +133,24 @@ def _has_independent_section_join(sql: str, catalog: dict[str, CatalogTable], re
     return False
 
 
-def _covers_source_groups(sql: str, required: tuple[frozenset[str], ...]) -> bool:
-    if not required:
-        return True
-    query = sqlglot.parse_one(sql, read="postgres")
-    used = {
+def query_sources(sql: str) -> set[str]:
+    return {
         source.name.casefold()
-        for scope in traverse_scope(query)
+        for scope in traverse_scope(sqlglot.parse_one(sql, read="postgres"))
         for source in scope.sources.values()
         if isinstance(source, exp.Table)
     }
+
+
+def covers_batch_sources(statements: list[str], required: tuple[frozenset[str], ...]) -> bool:
+    if not required:
+        return True
+    used = set().union(*(query_sources(sql) for sql in statements))
     return all(used & group for group in required)
+
+
+def _covers_source_groups(sql: str, required: tuple[frozenset[str], ...]) -> bool:
+    return covers_batch_sources([sql], required)
 
 
 def _has_combined_count_shape(sql: str) -> bool:
@@ -158,8 +185,11 @@ async def guard_repair_execute_verify(
     required_patient_id: int | None = None,
     review_intent: bool = False,
     required_fields: set[tuple[str, str]] | None = None,
+    required_projections: set[tuple[str, str]] | None = None,
+    projected_filter_candidates: set[tuple[str, str]] | None = None,
     combined_count: bool = False,
     combined_sources: tuple[frozenset[str], ...] = (),
+    intent_requirements: str = "",
 ) -> ExecutedQueryResult:
     eff_counts = count_target_override or query_item.counts
     max_corrections = settings.sql_correction_attempts if allow_repair and not query_item._parameters else 0
@@ -191,29 +221,33 @@ async def guard_repair_execute_verify(
         except SQLSchemaError as exc:
             message = str(exc)
             _log.warning("[STAGE:sql_validate] status=repairable category=%s", message[:200])
-            if message.startswith((
-                "The SQL must constrain",
-                "The SQL uses a contradictory",
-                "The SQL joins overlapping fact sources",
-                "Could not verify the requested patient",
-                "Use unified view ",
-                "Do not select raw FK ",
-                "A text pattern operator",
-                "A text function",
-            )):
-                return {"category": message}
-            return {"category": "SQL structure or schema mismatch"}
+            return {"category": message or "SQL structure or schema mismatch"}
         except SQLGuardError as exc:
-            _log.error("[STAGE:sql_validate] status=rejected error=%s", type(exc).__name__)
+            _log.error("[STAGE:sql_validate] status=rejected error=%s detail=%s", type(exc).__name__, str(exc)[:200])
             raise GuardRejected("SQL guard rejected the statement.") from exc
         if not _covers_source_groups(safe_sql, combined_sources):
             return {"category": "The query omits a data source required for the requested combined clinic population."}
         if combined_count and not _has_combined_count_shape(safe_sql):
             return {"category": "The request requires one combined COUNT without top-level GROUP BY or HAVING."}
-        missing = _omitted_grounded_fields(safe_sql, required_fields or set())
+        missing = _omitted_grounded_fields(safe_sql, required_fields or set(), catalog_tables, view_sources)
         if missing:
             fields = ", ".join(f"{table}.{column}" for table, column in sorted(missing))
             return {"category": f"The query omitted verified concept fields: {fields}"}
+        canonical = set()
+        if projected_filter_candidates and not _has_combined_count_shape(safe_sql):
+            label_filters = filtered_display_fields(safe_sql, projected_filter_candidates)
+            # Canonicalize a display field already selected, or explicitly
+            # required by the plan. A filter alone cannot expand the output.
+            missing_labels = missing_projections(safe_sql, label_filters, catalog_tables, view_sources or {})
+            canonical = label_filters - (missing_labels - (required_projections or set()))
+            safe_sql = canonical_projection_aliases(safe_sql, canonical, catalog_tables, view_sources or {})
+        omitted = missing_projections(
+            safe_sql, (required_projections or set()) | canonical, catalog_tables, view_sources or {}, canonical=canonical,
+        )
+        if omitted:
+            fields = ", ".join(f"{table}.{column}" for table, column in sorted(omitted))
+            return {"category": f"The final SELECT must project {fields} with its catalog field name for display evidence. "
+                                "Preserve filters, row grain, and source coverage."}
         _log.info("[STAGE:sql_validate] status=ok rewrites=%s", rewrites)
         return {
             "safe_sql": safe_sql, "category": "", "rewrites": rewrites,
@@ -230,11 +264,12 @@ async def guard_repair_execute_verify(
                 "For conditions that must hold for the same patient, verify the intersection by patient. "
                 "An inner join between independent clinical sections can hide available records. "
                 "Require both sections only if the user requested their intersection. "
+                "Check explicit negation and distinguish missing documentation from a recorded negative finding. "
                 "Return uncertain when equivalence cannot be established. Never infer missing clinical definitions."
             ),
             user_prompt=(
                 f"Question: {standalone_question}\nCandidate SQL: {state['candidate']}\n"
-                f"Bindings: {query_item._parameters}\nSchema: {built_prompt.schema_text}\n"
+                f"Bindings: {query_item._parameters}\nRequirements: {intent_requirements}\nSchema: {built_prompt.schema_text}\n"
                 f"Reviewing empty result: {state.get('reviewing_empty', False)}. "
                 "An empty result is valid if the SQL matches every requested condition. Never relax filters."
             ),
@@ -281,12 +316,17 @@ async def guard_repair_execute_verify(
             _log.error("[STAGE:sql_repair] status=exhausted attempts=%d category=%s", state["corrections"], state["category"][:150])
             raise RepairExhausted(state["category"])
         _log.info("[STAGE:sql_repair] attempt=%d category=%s", state["corrections"] + 1, state["category"][:150])
+        prompt = state["prompt"]
         reply, meta = await repair_sql(
             standalone_question=standalone_question,
             failed_sql=state["candidate"],
             error_message=state["category"],
-            built_prompt=built_prompt,
+            built_prompt=prompt,
         )
+        original = sqlglot.parse(state["candidate"], read="postgres", error_level=sqlglot.ErrorLevel.IGNORE)
+        corrected = sqlglot.parse(reply.sql, read="postgres", error_level=sqlglot.ErrorLevel.IGNORE)
+        if original == corrected:
+            raise RepairExhausted("Correction returned the same candidate with unchanged catalog context.")
         return {
             "candidate": reply.sql,
             "corrections": state["corrections"] + 1,
@@ -369,7 +409,7 @@ async def guard_repair_execute_verify(
     workflow.add_edge("verify", END)
     with tracing_context(enabled=False):
         result = await workflow.compile().ainvoke(
-            {"candidate": query_item.sql, "corrections": 0, "repair_metas": [], "review_metas": []},
+            {"candidate": query_item.sql, "prompt": built_prompt, "corrections": 0, "repair_metas": [], "review_metas": []},
             config={"recursion_limit": 4 * max_corrections + 9},
         )
     return result["result"]

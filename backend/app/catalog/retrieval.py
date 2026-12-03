@@ -15,6 +15,8 @@ import fnmatch
 import logging
 import re
 import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -29,10 +31,11 @@ from app.catalog.models import (
     RetrievalResult,
     RetrievedTable,
 )
+from app.catalog.requirements import Coverage, cover_query_sections
 from app.catalog.value_index import search_values
 from app.core.config import settings
 from app.core.db import get_pool
-from app.llm.schemas import CarriedFilters
+from app.llm.schemas import CarriedFilters, QuerySection
 
 logger = logging.getLogger("sql_chatbot.catalog.retrieval")
 
@@ -151,7 +154,7 @@ async def _ensure_cache_loaded() -> _CatalogCache:
             "SELECT keyword, target_table, weight FROM chatbot.catalog_synonyms;"
         )
         ex_rows = await conn.fetch(
-            "SELECT question, sql, tables FROM chatbot.catalog_examples WHERE verified = TRUE;"
+            "SELECT question, sql, tables FROM chatbot.catalog_examples WHERE verified = TRUE AND (COALESCE(source, '') NOT LIKE 'feedback_verified%' OR source = 'feedback_verified:' || (SELECT value FROM chatbot.catalog_meta WHERE key = 'catalog_version'));"
         )
         try:
             vs_rows = await conn.fetch(
@@ -320,7 +323,11 @@ def get_scoped_tables(cache: _CatalogCache) -> set[str] | None:
     non_sec = {t for t, ct in cache.tables.items() if ct.kind != "security"}
     core = {t for t in non_sec if any(fnmatch.fnmatch(t.lower(), pat) for pat in patterns)}
     joins = {fk.dst_table for fk in cache.fks if fk.src_table in core} & non_sec
-    return core | joins
+    patient_children = {
+        fk.src_table for fk in cache.fks
+        if cache.patient_root and fk.dst_table == cache.patient_root and fk.src_table.startswith("patient_")
+    } & non_sec
+    return core | joins | patient_children
 
 
 async def retrieve_schema(
@@ -330,6 +337,9 @@ async def retrieve_schema(
     max_tables: int | None = None,
     raw_question: str | None = None,
     extra_evidence_tables: list[str] | None = None,
+    *,
+    semantic_retrieval: bool = True,
+    value_retrieval: bool = True,
 ) -> RetrievalResult:
     t0 = time.perf_counter()
     cache = await _ensure_cache_loaded()
@@ -337,6 +347,9 @@ async def retrieve_schema(
     limit = min(max_tables or 10, 20)
     # Reuse the pre-computed emb_name_set; rebuild only if stress-test has extended emb_names
     emb_name_set = cache.emb_name_set if len(cache.emb_name_set) == len(cache.emb_names) else set(cache.emb_names)
+    if not semantic_retrieval:
+        query_embedding = None
+        emb_name_set = set()
     combined_q = f"{standalone_question} {raw_question or ''}".strip()
     q_clean = re.sub(r"<[A-Z_]+_\d+>", " ", combined_q.lower())
     q_words = set(re.findall(r"[a-z0-9_]+", q_clean))
@@ -368,10 +381,22 @@ async def retrieve_schema(
         for tbl, weight in cache.synonyms.get(w, []):
             _add_score(tbl, 0.05 * weight, f"synonym:{w}")
 
+    # 1b. Direct table-name token match for specific entity tables (e.g. contact -> patient_contact_master)
+    _generic_tbl_tokens = {"master", "all", "v", "dwc", "rac", "baseline", "visit", "patient", "details", "history", "summary", "type", "mode", "status"}
+    for tbl, ct in cache.tables.items():
+        if ct.kind == "security":
+            continue
+        tbl_tokens = [w for w in tbl.lower().split("_") if len(w) >= 3 and w not in _generic_tbl_tokens]
+        hits = [w for w in tbl_tokens if w in q_content_stems]
+        if hits:
+            _add_score(tbl, 0.25 * len(hits), f"table_token:{','.join(sorted(hits))}")
+
     # 2 & 3b. Value index (trigram) + PostgreSQL Full-Text Search (tsvector) in parallel
     import asyncio
 
     async def _fetch_val_matches():
+        if not value_retrieval:
+            return []
         try:
             return await search_values(q_clean, limit=8)
         except Exception:
@@ -449,6 +474,8 @@ async def retrieve_schema(
 
     async def _fetch_embedding_and_semantic_columns():
         nonlocal query_embedding
+        if not semantic_retrieval:
+            return []
         if query_embedding is None and cache.emb_matrix is not None and (settings.openai_api_key or "").strip():
             try:
                 from app.llm.client import llm_client
@@ -644,8 +671,33 @@ async def retrieve_schema(
 
     # 6. View lineage replacement (B5): replace covered base tables with their unified view
     #    when no clinic is explicit, OR when the covering view itself exposes `clinic_name`.
+    clinic_explicit = detect_explicit_scope(q_clean, cache, carried_filters)
     ranked_tables = sorted(rrf_scores.items(), key=lambda item: item[1], reverse=True)
-    selected_names = [name for name, _ in ranked_tables[:limit]]
+    min_keep_score = max(0.025, top_score * 0.15) if len(ranked_tables) >= 2 and top_score >= 0.15 else 0.0
+    selected_names: list[str] = []
+    for tname, sc in ranked_tables:
+        if len(selected_names) >= 2 and sc < min_keep_score:
+            break
+        covering_views = [
+            v for v in cache.base_to_views.get(tname, [])
+            if (allowed_scope is None or v in allowed_scope)
+            and (
+                not clinic_explicit
+                or any(c.column_name.lower() == "clinic_name" for c in cache.tables[v].columns)
+            )
+        ]
+        if covering_views:
+            for cv in covering_views:
+                if cv not in selected_names:
+                    selected_names.append(cv)
+                    rrf_scores[cv] = max(rrf_scores.get(cv, 0.0), rrf_scores.get(tname, 0.0))
+            continue
+        if tname not in selected_names:
+            selected_names.append(tname)
+        if len(selected_names) >= limit:
+            break
+    if not selected_names:
+        selected_names = [name for name, _ in ranked_tables[:limit]]
 
     # Keep graph expansion inside the same scope as the ranked candidates.
     eligible = {
@@ -733,7 +785,7 @@ async def fetch_top_golden_examples(
                     """
                     SELECT question, sql, tables, (1.0 - (embedding <=> $1::vector)) AS sim
                     FROM chatbot.catalog_examples
-                    WHERE verified = TRUE AND embedding IS NOT NULL
+                    WHERE verified = TRUE AND (COALESCE(source, '') NOT LIKE 'feedback_verified%' OR source = 'feedback_verified:' || (SELECT value FROM chatbot.catalog_meta WHERE key = 'catalog_version')) AND embedding IS NOT NULL
                     ORDER BY embedding <=> $1::vector
                     LIMIT $2;
                     """,
@@ -759,7 +811,7 @@ async def fetch_top_golden_examples(
             pass
 
         rows = await conn.fetch(
-            "SELECT question, sql, tables, embedding FROM chatbot.catalog_examples WHERE verified = TRUE AND embedding IS NOT NULL;"
+            "SELECT question, sql, tables, embedding FROM chatbot.catalog_examples WHERE verified = TRUE AND (COALESCE(source, '') NOT LIKE 'feedback_verified%' OR source = 'feedback_verified:' || (SELECT value FROM chatbot.catalog_meta WHERE key = 'catalog_version')) AND embedding IS NOT NULL;"
         )
     if not rows:
         return []
@@ -790,3 +842,41 @@ async def fetch_top_golden_examples(
         )
         for sim, r in scored[:limit]
     ]
+
+
+@dataclass(frozen=True)
+class RetrievalRequest:
+    question: str
+    sections: list[QuerySection]
+    eligible_catalog: dict[str, CatalogTable]
+    view_sources: dict[str, set[str]]
+
+
+async def ground(
+    request: RetrievalRequest,
+    search: Callable[[str], Awaitable[RetrievalResult]],
+    *,
+    previous: RetrievalResult | None = None,
+    missing: tuple[str, ...] = (),
+) -> tuple[RetrievalResult, Coverage]:
+    focused = request.question
+    if previous is not None:
+        focused = " ".join(missing) or " ".join(
+            section.entity + " " + " ".join(section.requested_fields)
+            for section in request.sections
+        ) or focused
+    selected = await search(focused)
+    if previous is not None:
+        merged = {entry.table.table_name: entry for entry in previous.tables}
+        for entry in selected.tables:
+            merged.setdefault(entry.table.table_name, entry)
+        selected = previous.model_copy(update={"tables": list(merged.values())})
+    return cover_query_sections(selected, request.sections, request.eligible_catalog, request.view_sources)
+
+
+def context_route(*, missing: tuple[str, ...], expansions: int, limit: int, ambiguous: bool) -> str:
+    if missing and expansions < limit:
+        return "expand"
+    if ambiguous:
+        return "clarify"
+    return "uncovered" if missing else "continue"

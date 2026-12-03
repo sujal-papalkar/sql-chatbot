@@ -1,0 +1,3315 @@
+{
+  "database": "rasayu_nlq_eval_44c9f79f",
+  "dataset": "golden_v3.yaml",
+  "checkpoint": "root_cause_final_1",
+  "architecture_mode": "A",
+  "parallel": 4,
+  "planned_case_ids": [
+    "base_01",
+    "base_02",
+    "base_03",
+    "base_04",
+    "base_05",
+    "base_06",
+    "base_07",
+    "base_08",
+    "base_09",
+    "base_10",
+    "base_11",
+    "base_12",
+    "base_13",
+    "base_14",
+    "base_15",
+    "base_16",
+    "base_17",
+    "base_18",
+    "base_19",
+    "base_20"
+  ],
+  "dataset_sha256": "d07664300a27ceccbb7e90ac28b584153345d567a694f3ba1e97655efa7c3809",
+  "scoring_version": 2,
+  "configuration": {
+    "supervisor": false,
+    "projections": false,
+    "typed_plans": true,
+    "parallel": 4,
+    "intent_model": "gpt-4o-mini",
+    "sql_model": "gpt-4o-mini",
+    "repair_model": "gpt-4o-mini",
+    "embedding_model": "text-embedding-3-small"
+  },
+  "rerun_failed_only": false,
+  "golden_summary": {
+    "provider_budget_observed": {
+      "turns": 0,
+      "calls_including_embeddings_and_retries": 0,
+      "reported_tokens_including_embeddings": 0
+    },
+    "cases": 20,
+    "dispositions": {
+      "PASS": 9,
+      "FAIL": 11
+    },
+    "execution_success": {
+      "passed": 12,
+      "total": 20
+    },
+    "execution_accuracy": {
+      "passed": 9,
+      "total": 20
+    },
+    "nonempty_reference_cases": 12,
+    "answer_accuracy": {
+      "passed": 9,
+      "total": 20
+    },
+    "retrieval_required_table_coverage": {
+      "passed": 12,
+      "total": 15
+    },
+    "latency_ms": {
+      "avg": 8033.34,
+      "p95": 15571.94
+    },
+    "tokens": 116808,
+    "llm_calls": 39,
+    "turns_with_usage_trace": 20,
+    "failed_by_component": {
+      "sql_semantics_or_context": 8,
+      "retrieval": 2,
+      "sql_validation_or_correction": 1
+    }
+  },
+  "replay_summary": {
+    "provider_budget_observed": {
+      "turns": 0,
+      "calls_including_embeddings_and_retries": 0,
+      "reported_tokens_including_embeddings": 0
+    },
+    "cases": 0,
+    "dispositions": {},
+    "execution_success": {
+      "passed": 0,
+      "total": 0
+    },
+    "execution_accuracy": {
+      "passed": 0,
+      "total": 0
+    },
+    "nonempty_reference_cases": 0,
+    "answer_accuracy": {
+      "passed": 0,
+      "total": 0
+    },
+    "retrieval_required_table_coverage": {
+      "passed": 0,
+      "total": 0
+    },
+    "latency_ms": null,
+    "tokens": 0,
+    "llm_calls": 0,
+    "turns_with_usage_trace": 0,
+    "failed_by_component": {}
+  },
+  "golden": [
+    {
+      "id": "base_01",
+      "question": "How many active patients are registered?",
+      "status": "PASS",
+      "reason": "scalar_match",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 8615.23,
+      "reference_rows": 1,
+      "reference_sql_shape": "SELECT COUNT(DISTINCT id) AS total_count FROM public.patient_master WHERE is_active = TRUE",
+      "generated_sql_shapes": [
+        "SELECT COUNT(p.id) AS patient_count FROM public.patient_master AS p WHERE p.is_active IS TRUE AND p.clinic_id IN (%s, %s) LIMIT %s"
+      ],
+      "actual_rows": [
+        1
+      ],
+      "actual_columns": [
+        [
+          "patient_count"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": null,
+      "missing_after_retrieval": null,
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {},
+        "llm_usage": [],
+        "tokens": 0,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 1
+        }
+      ]
+    },
+    {
+      "id": "base_04",
+      "question": "Which patients live in Pune?",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "component": "sql_semantics_or_context",
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 15146.68,
+      "reference_rows": 0,
+      "reference_sql_shape": "SELECT DISTINCT patient_id, patient_name, rcc_no, city, clinic_name FROM public.v_patient_summary WHERE is_active = TRUE AND city ILIKE %s ORDER BY patient_id",
+      "generated_sql_shapes": [],
+      "actual_rows": [],
+      "actual_columns": [],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 852,
+          "intent_ms": 3317,
+          "patient_ms": 0,
+          "sql_gen_ms": 1620,
+          "retrieval_ms": 28
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2318,
+            "completion_tokens": 180,
+            "total_tokens": 2498
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2694,
+            "completion_tokens": 91,
+            "total_tokens": 2785
+          }
+        ],
+        "tokens": 5283,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 294,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2318,
+          "completion_tokens": 180,
+          "total_tokens": 2498,
+          "latency_ms": 3317
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 2694,
+          "completion_tokens": 91,
+          "total_tokens": 2785,
+          "latency_ms": 1600
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT patient_id, patient_name, rcc_no, gender, blood_group, city, clinic_name, marital_status, birth_date, age_years FROM v_patient_summary WHERE city ILIKE %s AND is_active = TRUE"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 0
+        }
+      ]
+    },
+    {
+      "id": "base_02",
+      "question": "List female patients",
+      "status": "FAIL",
+      "reason": "missing_expected_columns",
+      "component": "sql_semantics_or_context",
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 15153.62,
+      "reference_rows": 3,
+      "reference_sql_shape": "SELECT patient_id, patient_name, rcc_no, gender, city, clinic_name FROM public.v_patient_summary WHERE is_active = TRUE AND gender ILIKE %s ORDER BY patient_id",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.gender, pm.birth_date, pm.age_in_years, pm.blood_group, pm.current_patient_status, ps.clinic_name, ps.city FROM v_patient_summary AS ps JOIN patient_master AS pm ON ps.patient_id = pm.id WHERE ((ps.gender = %s AND pm.is_active = TRUE) AND ps.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) LIMIT %s"
+      ],
+      "actual_rows": [
+        3
+      ],
+      "actual_columns": [
+        [
+          "patient_id",
+          "patient_name",
+          "gender",
+          "birth_date",
+          "age_in_years",
+          "blood_group",
+          "current_patient_status",
+          "clinic_name",
+          "city"
+        ]
+      ],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 426,
+          "intent_ms": 9979,
+          "patient_ms": 0,
+          "sql_gen_ms": 2191,
+          "retrieval_ms": 175
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2315,
+            "completion_tokens": 168,
+            "total_tokens": 2483
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 4967,
+            "completion_tokens": 127,
+            "total_tokens": 5094
+          }
+        ],
+        "tokens": 7577,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            },
+            {
+              "table": "female_sexual_symptom_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_sexual_history",
+              "row_count": 0
+            },
+            {
+              "table": "male_sexual_symptom_master",
+              "row_count": 0
+            },
+            {
+              "table": "sexual_history_gradation_master",
+              "row_count": 0
+            },
+            {
+              "table": "disease_grading_master",
+              "row_count": 0
+            },
+            {
+              "table": "dwc_baseline_allopathy_diagnosis",
+              "row_count": 1
+            }
+          ],
+          "confidence": 0.6565934052438267
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary",
+            "female_sexual_symptom_master",
+            "patient_master",
+            "male_sexual_symptom_master",
+            "sexual_history_gradation_master",
+            "disease_grading_master",
+            "dwc_baseline_allopathy_diagnosis",
+            "dwc_baseline_sexual_history"
+          ],
+          "tokens": 2492,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2315,
+          "completion_tokens": 168,
+          "total_tokens": 2483,
+          "latency_ms": 4970
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 4967,
+          "completion_tokens": 127,
+          "total_tokens": 5094,
+          "latency_ms": 2177
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.gender, pm.birth_date, pm.age_in_years, pm.blood_group, pm.current_patient_status, ps.clinic_name, ps.city FROM v_patient_summary AS ps JOIN patient_master AS pm ON ps.patient_id = pm.id WHERE ps.gender = %s AND pm.is_active = TRUE"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 3
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 3,
+          "total_ms": 15123,
+          "llm_calls": 2,
+          "total_tokens": 7577
+        }
+      ]
+    },
+    {
+      "id": "base_03",
+      "question": "Show patients with blood group O+",
+      "status": "PASS",
+      "reason": "both_empty",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 15724.76,
+      "reference_rows": 0,
+      "reference_sql_shape": "SELECT patient_id, patient_name, rcc_no, blood_group, clinic_name FROM public.v_patient_summary WHERE is_active = TRUE AND blood_group = %s ORDER BY patient_id",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.rcc_no, pm.gender, pm.blood_group, ps.city, ps.clinic_name FROM patient_master AS pm JOIN v_patient_summary AS ps ON pm.id = ps.patient_id WHERE ((ps.blood_group = %s AND pm.is_active = TRUE) AND pm.clinic_id IN (%s, %s)) AND ps.clinic_id IN (%s, %s) LIMIT %s"
+      ],
+      "actual_rows": [
+        0
+      ],
+      "actual_columns": [
+        [
+          "patient_id",
+          "patient_name",
+          "rcc_no",
+          "gender",
+          "blood_group",
+          "city",
+          "clinic_name"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 436,
+          "intent_ms": 3611,
+          "patient_ms": 0,
+          "sql_gen_ms": 2007,
+          "retrieval_ms": 41
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2327,
+            "completion_tokens": 181,
+            "total_tokens": 2508
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 5433,
+            "completion_tokens": 121,
+            "total_tokens": 5554
+          }
+        ],
+        "tokens": 8062,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            },
+            {
+              "table": "disease_group_master",
+              "row_count": 0
+            },
+            {
+              "table": "v_diagnosis_all",
+              "row_count": 3
+            },
+            {
+              "table": "dwc_baseline_allopathy_diagnosis",
+              "row_count": 1
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "disease_type_master",
+              "row_count": 0
+            },
+            {
+              "table": "disease_grading_master",
+              "row_count": 0
+            },
+            {
+              "table": "disease_stage_master",
+              "row_count": 0
+            },
+            {
+              "table": "disease_subtype_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.2108054958987761
+        },
+        "prompt_context": {
+          "tables": [
+            "disease_group_master",
+            "v_diagnosis_all",
+            "dwc_baseline_allopathy_diagnosis",
+            "v_patient_summary",
+            "patient_master",
+            "disease_type_master",
+            "disease_grading_master",
+            "disease_stage_master",
+            "disease_subtype_master"
+          ],
+          "tokens": 2993,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2327,
+          "completion_tokens": 181,
+          "total_tokens": 2508,
+          "latency_ms": 3610
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 5433,
+          "completion_tokens": 121,
+          "total_tokens": 5554,
+          "latency_ms": 1995
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.rcc_no, pm.gender, pm.blood_group, ps.city, ps.clinic_name FROM patient_master AS pm JOIN v_patient_summary AS ps ON pm.id = ps.patient_id WHERE ps.blood_group = %s AND pm.is_active = TRUE"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 0
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 0,
+          "total_ms": 15680,
+          "llm_calls": 2,
+          "total_tokens": 8062
+        }
+      ]
+    },
+    {
+      "id": "base_06",
+      "question": "Show details of patient RCC-RAC-2026-001",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "component": "sql_semantics_or_context",
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 3112.27,
+      "reference_rows": 0,
+      "reference_sql_shape": "SELECT patient_id, patient_name, rcc_no, gender, blood_group, city, clinic_name FROM public.v_patient_summary WHERE rcc_no = %s AND is_active = TRUE",
+      "generated_sql_shapes": [],
+      "actual_rows": [],
+      "actual_columns": [],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": null,
+      "missing_after_retrieval": null,
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3033,
+          "patient_ms": 27
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2322,
+            "completion_tokens": 201,
+            "total_tokens": 2523
+          }
+        ],
+        "tokens": 2523,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2322,
+          "completion_tokens": 201,
+          "total_tokens": 2523,
+          "latency_ms": 3033
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        }
+      ]
+    },
+    {
+      "id": "base_07",
+      "question": "Show baseline personal medical details",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "component": "sql_semantics_or_context",
+      "http_status": 200,
+      "chat_status": "could_not_answer",
+      "latency_ms": 4494.47,
+      "reference_rows": 0,
+      "reference_sql_shape": "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name FROM dwc.dwc_baseline_personal_medical_details AS d JOIN public.patient_master AS pm ON pm.id = d.patient_id AND pm.is_active = TRUE WHERE d.is_active = TRUE ORDER BY pm.id",
+      "generated_sql_shapes": [],
+      "actual_rows": [],
+      "actual_columns": [],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 2502,
+          "patient_ms": 0,
+          "retrieval_ms": 57
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2317,
+            "completion_tokens": 151,
+            "total_tokens": 2468
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 5761,
+            "completion_tokens": 73,
+            "total_tokens": 5834
+          }
+        ],
+        "tokens": 8302,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "dwc_baseline_personal_medical_details",
+              "row_count": 0
+            },
+            {
+              "table": "rac_baseline_personal_medical_details",
+              "row_count": 0
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_history_present_illness",
+              "row_count": 1
+            },
+            {
+              "table": "v_diagnosis_all",
+              "row_count": 3
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "subjective_prognosis_master",
+              "row_count": 0
+            },
+            {
+              "table": "therapy_response_master",
+              "row_count": 0
+            },
+            {
+              "table": "consanguineous_master",
+              "row_count": 0
+            },
+            {
+              "table": "marital_status_master",
+              "row_count": 2
+            }
+          ],
+          "confidence": 0.7625966478127756
+        },
+        "prompt_context": {
+          "tables": [
+            "dwc_baseline_personal_medical_details",
+            "rac_baseline_personal_medical_details",
+            "v_comorbidity_all",
+            "dwc_baseline_history_present_illness",
+            "v_diagnosis_all",
+            "patient_master",
+            "subjective_prognosis_master",
+            "therapy_response_master",
+            "consanguineous_master",
+            "marital_status_master"
+          ],
+          "tokens": 3290,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2317,
+          "completion_tokens": 151,
+          "total_tokens": 2468,
+          "latency_ms": 2501
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 5761,
+          "completion_tokens": 73,
+          "total_tokens": 5834,
+          "latency_ms": 1805
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": []
+        }
+      ]
+    },
+    {
+      "id": "base_05",
+      "question": "Give me contact numbers of all active patients",
+      "status": "FAIL",
+      "reason": "missing_expected_columns",
+      "component": "sql_semantics_or_context",
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 12988.68,
+      "reference_rows": 1,
+      "reference_sql_shape": "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, pcm.phone_number FROM public.patient_master AS pm JOIN public.patient_contact_master AS pcm ON pcm.patient_id = pm.id AND pcm.is_active = TRUE WHERE pm.is_active = TRUE ORDER BY pm.id, pcm.phone_number",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name, pm.middle_name, pm.last_name, pc.phone_number, pc.phone_type, pc.for_communication, pc.isd_code, pc.std_code, pc.contact_person FROM patient_contact_master AS pc INNER JOIN patient_master AS pm ON pc.patient_id = pm.id WHERE (pm.is_active = TRUE AND pm.clinic_id IN (%s, %s)) AND pc.is_active = TRUE LIMIT %s"
+      ],
+      "actual_rows": [
+        1
+      ],
+      "actual_columns": [
+        [
+          "patient_id",
+          "first_name",
+          "middle_name",
+          "last_name",
+          "phone_number",
+          "phone_type",
+          "for_communication",
+          "isd_code",
+          "std_code",
+          "contact_person"
+        ]
+      ],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 7626,
+          "intent_ms": 3048,
+          "patient_ms": 0,
+          "sql_gen_ms": 2060,
+          "retrieval_ms": 58
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2320,
+            "completion_tokens": 164,
+            "total_tokens": 2484
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 3567,
+            "completion_tokens": 110,
+            "total_tokens": 3677
+          },
+          {
+            "call_name": "repair",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 1402,
+            "completion_tokens": 124,
+            "total_tokens": 1526
+          },
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 1474,
+            "completion_tokens": 10,
+            "total_tokens": 1484
+          }
+        ],
+        "tokens": 9171,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_contact_master",
+              "row_count": 1
+            },
+            {
+              "table": "patient_email_contact_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.5718396855478346
+        },
+        "prompt_context": {
+          "tables": [
+            "patient_contact_master",
+            "patient_email_contact_master",
+            "patient_master"
+          ],
+          "tokens": 1143,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 1,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2320,
+          "completion_tokens": 164,
+          "total_tokens": 2484,
+          "latency_ms": 3047
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 3567,
+          "completion_tokens": 110,
+          "total_tokens": 3677,
+          "latency_ms": 2042
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT pm.id AS patient_id, pm.first_name, pm.middle_name, pm.last_name, pc.phone_number, pc.phone_type, pc.for_communication, pc.isd_code, pc.std_code FROM patient_contact_master AS pc INNER JOIN patient_master AS pm ON pc.patient_id = pm.id WHERE pm.is_active = TRUE"
+          ]
+        },
+        {
+          "stage": "sql_repair",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "attempt": 1
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "repair",
+          "prompt_tokens": 1402,
+          "completion_tokens": 124,
+          "total_tokens": 1526,
+          "latency_ms": 5828
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 1474,
+          "completion_tokens": 10,
+          "total_tokens": 1484,
+          "latency_ms": 794
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 1
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 1,
+          "total_ms": 12982,
+          "llm_calls": 4,
+          "total_tokens": 9171
+        }
+      ]
+    },
+    {
+      "id": "base_09",
+      "question": "pateints with diabtes",
+      "status": "PASS",
+      "reason": "expected_fields_match",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 7745.8,
+      "reference_rows": 2,
+      "reference_sql_shape": "SELECT DISTINCT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vc.comorbidity_name FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.comorbidity_name ILIKE %s ORDER BY pm.id",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.rcc_no, pm.gender, pm.blood_group, vca.clinic_name, vca.comorbidity_name, vca.year_of_diagnosis, vca.month_of_diagnosis FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE ((vca.comorbidity_name ILIKE %s AND pm.clinic_id IN (%s, %s)) AND vca.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ],
+      "actual_rows": [
+        2
+      ],
+      "actual_columns": [
+        [
+          "patient_id",
+          "patient_name",
+          "rcc_no",
+          "gender",
+          "blood_group",
+          "clinic_name",
+          "comorbidity_name",
+          "year_of_diagnosis",
+          "month_of_diagnosis"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 500,
+          "intent_ms": 2915,
+          "patient_ms": 0,
+          "sql_gen_ms": 2458,
+          "retrieval_ms": 112
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2336,
+            "completion_tokens": 199,
+            "total_tokens": 2535
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 4847,
+            "completion_tokens": 141,
+            "total_tokens": 4988
+          }
+        ],
+        "tokens": 7523,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "v_diagnosis_all",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "v_chemo_radiation_all",
+              "row_count": 0
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.5
+        },
+        "prompt_context": {
+          "tables": [
+            "v_diagnosis_all",
+            "comorbidity_master",
+            "v_comorbidity_all",
+            "dwc_baseline_comorbidities",
+            "v_chemo_radiation_all",
+            "patient_master",
+            "comorbidity_complication_master"
+          ],
+          "tokens": 2417,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {},
+          {}
+        ],
+        "guard_rewrite_count": 1,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2336,
+          "completion_tokens": 199,
+          "total_tokens": 2535,
+          "latency_ms": 2914
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 4847,
+          "completion_tokens": 141,
+          "total_tokens": 4988,
+          "latency_ms": 2428
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.rcc_no, pm.gender, pm.blood_group, vca.clinic_name, vca.comorbidity_name, vca.year_of_diagnosis, vca.month_of_diagnosis FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE vca.comorbidity_name ILIKE %s"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 2
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 2,
+          "total_ms": 7741,
+          "llm_calls": 2,
+          "total_tokens": 7523
+        }
+      ]
+    },
+    {
+      "id": "base_08",
+      "question": "show sugar patients",
+      "status": "PASS",
+      "reason": "expected_fields_match",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 10523.12,
+      "reference_rows": 2,
+      "reference_sql_shape": "SELECT DISTINCT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vc.comorbidity_name FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.comorbidity_name ILIKE %s ORDER BY pm.id",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.clinic_id, pm.gender, pm.blood_group, vca.clinic_name, vca.comorbidity_name, vca.month_of_diagnosis, vca.year_of_diagnosis FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE (((vca.comorbidity_name ILIKE %s AND vca.stage = %s) AND pm.clinic_id IN (%s, %s)) AND vca.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ],
+      "actual_rows": [
+        2
+      ],
+      "actual_columns": [
+        [
+          "patient_id",
+          "patient_name",
+          "clinic_id",
+          "gender",
+          "blood_group",
+          "clinic_name",
+          "comorbidity_name",
+          "month_of_diagnosis",
+          "year_of_diagnosis"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 4438,
+          "intent_ms": 2960,
+          "patient_ms": 0,
+          "sql_gen_ms": 2343,
+          "retrieval_ms": 24
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2315,
+            "completion_tokens": 174,
+            "total_tokens": 2489
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 4147,
+            "completion_tokens": 156,
+            "total_tokens": 4303
+          },
+          {
+            "call_name": "repair",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2043,
+            "completion_tokens": 156,
+            "total_tokens": 2199
+          },
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2099,
+            "completion_tokens": 10,
+            "total_tokens": 2109
+          }
+        ],
+        "tokens": 11100,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.5
+        },
+        "prompt_context": {
+          "tables": [
+            "comorbidity_master",
+            "v_comorbidity_all",
+            "dwc_baseline_comorbidities",
+            "patient_master",
+            "comorbidity_complication_master"
+          ],
+          "tokens": 1710,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 1,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2315,
+          "completion_tokens": 174,
+          "total_tokens": 2489,
+          "latency_ms": 2959
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 4147,
+          "completion_tokens": 156,
+          "total_tokens": 4303,
+          "latency_ms": 2332
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, pm.clinic_id, pm.gender, pm.blood_group, pm.city, vca.clinic_name, vca.comorbidity_name, vca.month_of_diagnosis, vca.year_of_diagnosis FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE vca.comorbidity_name ILIKE %s AND vca.stage = %s"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "WARNING",
+          "status": "repairable"
+        },
+        {
+          "stage": "sql_repair",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "attempt": 1
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "repair",
+          "prompt_tokens": 2043,
+          "completion_tokens": 156,
+          "total_tokens": 2199,
+          "latency_ms": 3104
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2099,
+          "completion_tokens": 10,
+          "total_tokens": 2109,
+          "latency_ms": 738
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 2
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 2,
+          "total_ms": 10519,
+          "llm_calls": 4,
+          "total_tokens": 11100
+        }
+      ]
+    },
+    {
+      "id": "base_10",
+      "question": "How many patients have high BP?",
+      "status": "PASS",
+      "reason": "scalar_match",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 7741.99,
+      "reference_rows": 1,
+      "reference_sql_shape": "SELECT COUNT(DISTINCT vc.patient_id) AS total_count FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.comorbidity_name ILIKE %s",
+      "generated_sql_shapes": [
+        "SELECT COUNT(DISTINCT pm.id) AS total_count FROM v_comorbidity_all AS vca INNER JOIN patient_master AS pm ON vca.patient_id = pm.id WHERE ((vca.comorbidity_name ILIKE %s AND vca.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ],
+      "actual_rows": [
+        1
+      ],
+      "actual_columns": [
+        [
+          "total_count"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 605,
+          "intent_ms": 2762,
+          "patient_ms": 0,
+          "sql_gen_ms": 2404,
+          "retrieval_ms": 81
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2319,
+            "completion_tokens": 179,
+            "total_tokens": 2498
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 4134,
+            "completion_tokens": 91,
+            "total_tokens": 4225
+          }
+        ],
+        "tokens": 6723,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.5928338752728732
+        },
+        "prompt_context": {
+          "tables": [
+            "comorbidity_master",
+            "v_comorbidity_all",
+            "dwc_baseline_comorbidities",
+            "patient_master",
+            "comorbidity_complication_master"
+          ],
+          "tokens": 1697,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 1,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2319,
+          "completion_tokens": 179,
+          "total_tokens": 2498,
+          "latency_ms": 2762
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 4134,
+          "completion_tokens": 91,
+          "total_tokens": 4225,
+          "latency_ms": 2390
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT COUNT(DISTINCT pm.id) AS total_count FROM v_comorbidity_all AS vca INNER JOIN patient_master AS pm ON vca.patient_id = pm.id WHERE vca.comorbidity_name ILIKE %s"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 1
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 1,
+          "total_ms": 7737,
+          "llm_calls": 2,
+          "total_tokens": 6723
+        }
+      ]
+    },
+    {
+      "id": "base_13",
+      "question": "Show baseline allopathy diagnosis",
+      "status": "PASS",
+      "reason": "expected_fields_match",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 1956.3,
+      "reference_rows": 2,
+      "reference_sql_shape": "SELECT vd.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vd.clinic_name, vd.disease_type_name, vd.diagnosis_year FROM public.v_diagnosis_all AS vd JOIN public.patient_master AS pm ON pm.id = vd.patient_id AND pm.is_active = TRUE WHERE vd.stage = %s AND vd.system = %s ORDER BY vd.patient_id",
+      "generated_sql_shapes": [
+        "SELECT d.patient_id, CONCAT_WS(%s, p.first_name, p.last_name) AS patient_name, d.clinic_name, d.disease_type_name, d.diagnosis_year, d.record_date FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON d.patient_id = p.id WHERE (((d.stage = $%s AND d.system = $%s) AND d.clinic_id IN (%s, %s)) AND p.clinic_id IN (%s, %s)) AND p.is_active = TRUE ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.disease_type_name LIMIT %s"
+      ],
+      "actual_rows": [
+        2
+      ],
+      "actual_columns": [
+        [
+          "patient_id",
+          "patient_name",
+          "clinic_name",
+          "disease_type_name",
+          "diagnosis_year",
+          "record_date"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": null,
+      "missing_after_retrieval": null,
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {},
+        "llm_usage": [],
+        "tokens": 0,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 2
+        }
+      ]
+    },
+    {
+      "id": "base_11",
+      "question": "kitne patients ko madhumeh hai?",
+      "status": "PASS",
+      "reason": "scalar_match",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 6688.8,
+      "reference_rows": 1,
+      "reference_sql_shape": "SELECT COUNT(DISTINCT vc.patient_id) AS total_count FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.comorbidity_name ILIKE %s",
+      "generated_sql_shapes": [
+        "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE (((vca.comorbidity_name ILIKE %s AND vca.clinic_name IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND vca.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ],
+      "actual_rows": [
+        1
+      ],
+      "actual_columns": [
+        [
+          "total_count"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 397,
+          "intent_ms": 2788,
+          "patient_ms": 0,
+          "sql_gen_ms": 1910,
+          "retrieval_ms": 533
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2340,
+            "completion_tokens": 181,
+            "total_tokens": 2521
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 4155,
+            "completion_tokens": 104,
+            "total_tokens": 4259
+          }
+        ],
+        "tokens": 6780,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.5
+        },
+        "prompt_context": {
+          "tables": [
+            "comorbidity_master",
+            "v_comorbidity_all",
+            "dwc_baseline_comorbidities",
+            "patient_master",
+            "comorbidity_complication_master"
+          ],
+          "tokens": 1712,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 1,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2340,
+          "completion_tokens": 181,
+          "total_tokens": 2521,
+          "latency_ms": 2786
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 4155,
+          "completion_tokens": 104,
+          "total_tokens": 4259,
+          "latency_ms": 1894
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm INNER JOIN v_comorbidity_all AS vca ON pm.id = vca.patient_id WHERE vca.comorbidity_name ILIKE %s AND vca.clinic_name IN (%s, %s)"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 1
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 1,
+          "total_ms": 6669,
+          "llm_calls": 2,
+          "total_tokens": 6780
+        }
+      ]
+    },
+    {
+      "id": "base_14",
+      "question": "Show baseline Ayurvedic diagnosis",
+      "status": "PASS",
+      "reason": "expected_fields_match",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 915.26,
+      "reference_rows": 1,
+      "reference_sql_shape": "SELECT vd.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vd.clinic_name, vd.ayurvedic_nidan_name FROM public.v_diagnosis_all AS vd JOIN public.patient_master AS pm ON pm.id = vd.patient_id AND pm.is_active = TRUE WHERE vd.stage = %s AND vd.system = %s ORDER BY vd.patient_id",
+      "generated_sql_shapes": [
+        "SELECT d.patient_id, CONCAT_WS(%s, p.first_name, p.last_name) AS patient_name, d.clinic_name, d.ayurvedic_nidan_name, d.diagnosis_year, d.record_date FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON d.patient_id = p.id WHERE (((d.stage = $%s AND d.system = $%s) AND d.clinic_id IN (%s, %s)) AND p.clinic_id IN (%s, %s)) AND p.is_active = TRUE ORDER BY d.record_date DESC NULLS LAST, d.patient_id, d.ayurvedic_nidan_name LIMIT %s"
+      ],
+      "actual_rows": [
+        1
+      ],
+      "actual_columns": [
+        [
+          "patient_id",
+          "patient_name",
+          "clinic_name",
+          "ayurvedic_nidan_name",
+          "diagnosis_year",
+          "record_date"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": null,
+      "missing_after_retrieval": null,
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {},
+        "llm_usage": [],
+        "tokens": 0,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 1
+        }
+      ]
+    },
+    {
+      "id": "base_17",
+      "question": "How many medication records are there in total?",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "component": "sql_semantics_or_context",
+      "http_status": 200,
+      "chat_status": "could_not_answer",
+      "latency_ms": 3990.45,
+      "reference_rows": 1,
+      "reference_sql_shape": "SELECT COUNT(*) AS total_count FROM public.v_medication_all",
+      "generated_sql_shapes": [],
+      "actual_rows": [],
+      "actual_columns": [],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 2495,
+          "patient_ms": 0,
+          "retrieval_ms": 37
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2321,
+            "completion_tokens": 162,
+            "total_tokens": 2483
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 5317,
+            "completion_tokens": 58,
+            "total_tokens": 5375
+          }
+        ],
+        "tokens": 7858,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_medication_all",
+              "row_count": 0
+            },
+            {
+              "table": "rac_visit_master",
+              "row_count": 6
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "consanguineous_master",
+              "row_count": 0
+            },
+            {
+              "table": "dwc_baseline_previous_medical_opinion",
+              "row_count": 0
+            },
+            {
+              "table": "dwc_baseline_personal_medical_details",
+              "row_count": 0
+            },
+            {
+              "table": "dwc_visit_medical_event",
+              "row_count": 0
+            },
+            {
+              "table": "rac_baseline_past_medical_history",
+              "row_count": 0
+            },
+            {
+              "table": "marital_status_master",
+              "row_count": 2
+            }
+          ],
+          "confidence": 0.22446552749269708
+        },
+        "prompt_context": {
+          "tables": [
+            "v_medication_all",
+            "rac_visit_master",
+            "patient_master",
+            "consanguineous_master",
+            "marital_status_master",
+            "dwc_baseline_previous_medical_opinion",
+            "dwc_baseline_personal_medical_details",
+            "dwc_visit_medical_event",
+            "rac_baseline_past_medical_history"
+          ],
+          "tokens": 2855,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2321,
+          "completion_tokens": 162,
+          "total_tokens": 2483,
+          "latency_ms": 2495
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 5317,
+          "completion_tokens": 58,
+          "total_tokens": 5375,
+          "latency_ms": 1365
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": []
+        }
+      ]
+    },
+    {
+      "id": "base_16",
+      "question": "List patients taking Metformin",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "component": "retrieval",
+      "http_status": 200,
+      "chat_status": "could_not_answer",
+      "latency_ms": 5100.39,
+      "reference_rows": 0,
+      "reference_sql_shape": "SELECT DISTINCT vm.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vm.generic_name FROM public.v_medication_all AS vm JOIN public.patient_master AS pm ON pm.id = vm.patient_id AND pm.is_active = TRUE WHERE vm.generic_name ILIKE %s ORDER BY vm.patient_id",
+      "generated_sql_shapes": [],
+      "actual_rows": [],
+      "actual_columns": [],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [
+        "v_medication_all"
+      ],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3345,
+          "patient_ms": 0,
+          "retrieval_ms": 27
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2320,
+            "completion_tokens": 176,
+            "total_tokens": 2496
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2695,
+            "completion_tokens": 49,
+            "total_tokens": 2744
+          }
+        ],
+        "tokens": 5240,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 296,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2320,
+          "completion_tokens": 176,
+          "total_tokens": 2496,
+          "latency_ms": 3345
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 2695,
+          "completion_tokens": 49,
+          "total_tokens": 2744,
+          "latency_ms": 1236
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": []
+        }
+      ]
+    },
+    {
+      "id": "base_19",
+      "question": "Show DWC patients with CKD",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "component": "sql_semantics_or_context",
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 3215.07,
+      "reference_rows": 0,
+      "reference_sql_shape": "SELECT DISTINCT vc.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vc.clinic_name, vc.comorbidity_name FROM public.v_comorbidity_all AS vc JOIN public.patient_master AS pm ON pm.id = vc.patient_id AND pm.is_active = TRUE WHERE vc.clinic_name = %s AND vc.comorbidity_name ILIKE %s ORDER BY vc.patient_id",
+      "generated_sql_shapes": [],
+      "actual_rows": [],
+      "actual_columns": [],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": null,
+      "missing_after_retrieval": null,
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3167,
+          "patient_ms": 25
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2322,
+            "completion_tokens": 199,
+            "total_tokens": 2521
+          }
+        ],
+        "tokens": 2521,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2322,
+          "completion_tokens": 199,
+          "total_tokens": 2521,
+          "latency_ms": 3166
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        }
+      ]
+    },
+    {
+      "id": "base_18",
+      "question": "Patients with both diabetes and hypertension",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "component": "sql_semantics_or_context",
+      "http_status": 200,
+      "chat_status": "needs_clarification",
+      "latency_ms": 4826.12,
+      "reference_rows": 0,
+      "reference_sql_shape": "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name FROM public.patient_master AS pm WHERE pm.is_active = TRUE AND EXISTS(SELECT %s FROM public.v_comorbidity_all AS c1 WHERE c1.patient_id = pm.id AND c1.comorbidity_name ILIKE %s) AND EXISTS(SELECT %s FROM public.v_comorbidity_all AS c2 WHERE c2.patient_id = pm.id AND c2.comorbidity_name ILIKE %s) ORDER BY pm.id",
+      "generated_sql_shapes": [],
+      "actual_rows": [],
+      "actual_columns": [],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3164,
+          "patient_ms": 0,
+          "retrieval_ms": 29
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2318,
+            "completion_tokens": 210,
+            "total_tokens": 2528
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 4180,
+            "completion_tokens": 68,
+            "total_tokens": 4248
+          }
+        ],
+        "tokens": 6776,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.5928338752728732
+        },
+        "prompt_context": {
+          "tables": [
+            "comorbidity_master",
+            "v_comorbidity_all",
+            "dwc_baseline_comorbidities",
+            "patient_master",
+            "comorbidity_complication_master"
+          ],
+          "tokens": 1740,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {},
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2318,
+          "completion_tokens": 210,
+          "total_tokens": 2528,
+          "latency_ms": 3164
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 4180,
+          "completion_tokens": 68,
+          "total_tokens": 4248,
+          "latency_ms": 1452
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": []
+        }
+      ]
+    },
+    {
+      "id": "base_12",
+      "question": "List active patients without diabetes",
+      "status": "FAIL",
+      "reason": "missing_result",
+      "component": "sql_validation_or_correction",
+      "http_status": 200,
+      "chat_status": "could_not_answer",
+      "latency_ms": 12481.09,
+      "reference_rows": 4,
+      "reference_sql_shape": "SELECT pm.id AS patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name FROM public.patient_master AS pm WHERE pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM public.v_comorbidity_all AS vc WHERE vc.patient_id = pm.id AND vc.comorbidity_name ILIKE %s) ORDER BY pm.id",
+      "generated_sql_shapes": [],
+      "actual_rows": [],
+      "actual_columns": [],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 2913,
+          "patient_ms": 0,
+          "sql_gen_ms": 2678,
+          "retrieval_ms": 49
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2317,
+            "completion_tokens": 179,
+            "total_tokens": 2496
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 5263,
+            "completion_tokens": 124,
+            "total_tokens": 5387
+          }
+        ],
+        "tokens": 7883,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "v_visit_all",
+              "row_count": 6
+            },
+            {
+              "table": "v_scheduled_follow_up",
+              "row_count": 2
+            },
+            {
+              "table": "v_latest_visit",
+              "row_count": 4
+            },
+            {
+              "table": "v_diagnosis_all",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.5451663588499601
+        },
+        "prompt_context": {
+          "tables": [
+            "v_comorbidity_all",
+            "comorbidity_master",
+            "dwc_baseline_comorbidities",
+            "v_visit_all",
+            "v_scheduled_follow_up",
+            "v_patient_summary",
+            "v_latest_visit",
+            "v_diagnosis_all",
+            "comorbidity_complication_master",
+            "patient_master"
+          ],
+          "tokens": 2827,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": "repair_exhausted"
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2317,
+          "completion_tokens": 179,
+          "total_tokens": 2496,
+          "latency_ms": 2912
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 5263,
+          "completion_tokens": 124,
+          "total_tokens": 5387,
+          "latency_ms": 2663
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT pm.id AS patient_id, pm.patient_name, pm.clinic_name, pm.city FROM patient_master AS pm WHERE pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM v_comorbidity_all AS vca WHERE vca.patient_id = pm.id AND vca.comorbidity_name ILIKE %s)"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "WARNING",
+          "status": "repairable"
+        },
+        {
+          "stage": "sql_repair",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "attempt": 1
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "repair",
+          "prompt_tokens": 3120,
+          "completion_tokens": 175,
+          "total_tokens": 3295,
+          "latency_ms": 3329
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "WARNING",
+          "status": "repairable"
+        },
+        {
+          "stage": "sql_repair",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "attempt": 2
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "repair",
+          "prompt_tokens": 3134,
+          "completion_tokens": 172,
+          "total_tokens": 3306,
+          "latency_ms": 3273
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "WARNING",
+          "status": "repairable"
+        },
+        {
+          "stage": "sql_repair",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "ERROR",
+          "status": "exhausted",
+          "attempts": 2
+        }
+      ]
+    },
+    {
+      "id": "base_20",
+      "question": "Count of active patients per clinic",
+      "status": "PASS",
+      "reason": "expected_fields_match",
+      "component": null,
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 4674.69,
+      "reference_rows": 2,
+      "reference_sql_shape": "SELECT clinic_name, COUNT(DISTINCT patient_id) AS total_count FROM public.v_patient_summary WHERE is_active = TRUE GROUP BY clinic_name ORDER BY clinic_name",
+      "generated_sql_shapes": [
+        "SELECT pm.clinic_id, cm.clinic_name, COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm JOIN clinic_master AS cm ON cm.id = pm.clinic_id WHERE (pm.is_active = TRUE AND pm.clinic_id IN (%s, %s)) AND cm.is_active = TRUE GROUP BY pm.clinic_id, cm.clinic_name ORDER BY cm.clinic_name LIMIT %s"
+      ],
+      "actual_rows": [
+        2
+      ],
+      "actual_columns": [
+        [
+          "clinic_id",
+          "clinic_name",
+          "total_count"
+        ]
+      ],
+      "result_match": true,
+      "answer_match": true,
+      "missing_retrieval_tables": [
+        "v_patient_summary"
+      ],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 363,
+          "intent_ms": 2486,
+          "patient_ms": 0,
+          "sql_gen_ms": 1711,
+          "retrieval_ms": 43
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2318,
+            "completion_tokens": 163,
+            "total_tokens": 2481
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 3515,
+            "completion_tokens": 108,
+            "total_tokens": 3623
+          }
+        ],
+        "tokens": 6104,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "clinic_master",
+              "row_count": 2
+            },
+            {
+              "table": "v_visit_all",
+              "row_count": 6
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.5980826566077517
+        },
+        "prompt_context": {
+          "tables": [
+            "clinic_master",
+            "v_visit_all",
+            "patient_master"
+          ],
+          "tokens": 1096,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 1,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2318,
+          "completion_tokens": 163,
+          "total_tokens": 2481,
+          "latency_ms": 2486
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "retrieval",
+          "logger": "sql_chatbot.catalog.retrieval",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 3515,
+          "completion_tokens": 108,
+          "total_tokens": 3623,
+          "latency_ms": 1701
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT pm.clinic_id, cm.clinic_name, COUNT(DISTINCT pm.id) AS total_count FROM patient_master AS pm JOIN clinic_master AS cm ON cm.id = pm.clinic_id WHERE pm.is_active = TRUE GROUP BY pm.clinic_id, cm.clinic_name ORDER BY cm.clinic_name"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 2
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 2,
+          "total_ms": 4670,
+          "llm_calls": 2,
+          "total_tokens": 6104
+        }
+      ]
+    },
+    {
+      "id": "base_15",
+      "question": "Which patients have Carcinoma Breast?",
+      "status": "FAIL",
+      "reason": "missing_expected_columns",
+      "component": "retrieval",
+      "http_status": 200,
+      "chat_status": "ok",
+      "latency_ms": 15571.94,
+      "reference_rows": 0,
+      "reference_sql_shape": "SELECT DISTINCT vd.patient_id, CONCAT_WS(%s, pm.first_name, pm.last_name) AS patient_name, vd.disease_type_name FROM public.v_diagnosis_all AS vd JOIN public.patient_master AS pm ON pm.id = vd.patient_id AND pm.is_active = TRUE WHERE vd.disease_type_name ILIKE %s ORDER BY vd.patient_id",
+      "generated_sql_shapes": [
+        "SELECT pm.patient_id, pm.patient_name, pm.clinic_name, pm.city, pm.gender, pm.birth_date, pm.age_years, pm.blood_group, pm.marital_status, pm.rcc_no FROM v_patient_summary AS pm WHERE (EXISTS(SELECT %s FROM v_diagnosis_all AS d WHERE (d.patient_id = pm.patient_id AND d.disease_type_name ILIKE %s) AND d.clinic_id IN (%s, %s)) AND pm.is_active = TRUE) AND pm.clinic_id IN (%s, %s) LIMIT %s"
+      ],
+      "actual_rows": [
+        0
+      ],
+      "actual_columns": [
+        [
+          "patient_id",
+          "patient_name",
+          "clinic_name",
+          "city",
+          "gender",
+          "birth_date",
+          "age_years",
+          "blood_group",
+          "marital_status",
+          "rcc_no"
+        ]
+      ],
+      "result_match": false,
+      "answer_match": false,
+      "missing_retrieval_tables": [
+        "v_diagnosis_all"
+      ],
+      "missing_after_retrieval": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 8143,
+          "intent_ms": 3076,
+          "patient_ms": 0,
+          "sql_gen_ms": 2513,
+          "retrieval_ms": 22
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2320,
+            "completion_tokens": 184,
+            "total_tokens": 2504
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2652,
+            "completion_tokens": 161,
+            "total_tokens": 2813
+          },
+          {
+            "call_name": "repair",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 542,
+            "completion_tokens": 181,
+            "total_tokens": 723
+          },
+          {
+            "call_name": "repair",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 545,
+            "completion_tokens": 197,
+            "total_tokens": 742
+          },
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 590,
+            "completion_tokens": 10,
+            "total_tokens": 600
+          }
+        ],
+        "tokens": 7382,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 251,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "stage_events": [
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 2320,
+          "completion_tokens": 184,
+          "total_tokens": 2504,
+          "latency_ms": 3076
+        },
+        {
+          "stage": "intent",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "value_linking",
+          "logger": "sql_chatbot.catalog.linking",
+          "level": "INFO"
+        },
+        {
+          "stage": "join_resolution",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO"
+        },
+        {
+          "stage": "prompt_context",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "sql",
+          "prompt_tokens": 2652,
+          "completion_tokens": 161,
+          "total_tokens": 2813,
+          "latency_ms": 2504
+        },
+        {
+          "stage": "sql_gen",
+          "logger": "sql_chatbot.sql.generator",
+          "level": "INFO",
+          "candidate_sql_shapes": [
+            "SELECT pm.id AS patient_id, pm.patient_name, pm.clinic_name, pm.city, pm.gender, pm.birth_date, pm.age_years, pm.blood_group, pm.marital_status, pm.rcc_no FROM v_patient_summary AS pm WHERE EXISTS(SELECT %s FROM v_diagnosis_all AS d WHERE d.patient_id = pm.id AND d.disease_type_name ILIKE %s AND d.is_active = TRUE) AND pm.is_active = TRUE"
+          ]
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "WARNING",
+          "status": "repairable"
+        },
+        {
+          "stage": "sql_repair",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "attempt": 1
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "repair",
+          "prompt_tokens": 542,
+          "completion_tokens": 181,
+          "total_tokens": 723,
+          "latency_ms": 3013
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "WARNING",
+          "status": "repairable"
+        },
+        {
+          "stage": "sql_repair",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "attempt": 2
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "repair",
+          "prompt_tokens": 545,
+          "completion_tokens": 197,
+          "total_tokens": 742,
+          "latency_ms": 3919
+        },
+        {
+          "stage": "sql_validate",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok"
+        },
+        {
+          "stage": "llm_context",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO"
+        },
+        {
+          "stage": "llm_usage",
+          "logger": "sql_chatbot.llm",
+          "level": "INFO",
+          "task": "intent",
+          "prompt_tokens": 590,
+          "completion_tokens": 10,
+          "total_tokens": 600,
+          "latency_ms": 828
+        },
+        {
+          "stage": "db_execute",
+          "logger": "sql_chatbot.sql.executor",
+          "level": "INFO",
+          "status": "ok",
+          "row_count": 0
+        },
+        {
+          "stage": "response",
+          "logger": "sql_chatbot.pipeline",
+          "level": "INFO",
+          "status": "ok",
+          "rows": 0,
+          "total_ms": 15567,
+          "llm_calls": 5,
+          "total_tokens": 7382
+        }
+      ]
+    }
+  ],
+  "replay": []
+}

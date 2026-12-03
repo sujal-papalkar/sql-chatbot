@@ -1,0 +1,1147 @@
+{
+  "database": "rasayu_nlq_eval_44c9f79f",
+  "model": "gpt-6.2-sol",
+  "batch": "runtime_batch",
+  "cases": [
+    {
+      "id": "base_06",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "reference_sources": [
+        "v_patient_summary"
+      ],
+      "reference_sources_missing_from_prompt": [
+        "v_patient_summary"
+      ],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "rcc_no",
+        "gender",
+        "blood_group",
+        "city",
+        "clinic_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 4473,
+          "patient_ms": 41
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2394,
+            "completion_tokens": 204,
+            "total_tokens": 2598
+          }
+        ],
+        "tokens": 2598,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 9.43,
+      "recorded_model_calls": 1,
+      "recorded_model_tokens": 2598
+    },
+    {
+      "id": "base_04",
+      "pass": false,
+      "reason": "empty_reference_cannot_verify_coverage",
+      "reference_sources": [
+        "v_patient_summary"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "rcc_no",
+        "city",
+        "clinic_name"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 477,
+          "intent_ms": 8846,
+          "patient_ms": 0,
+          "sql_gen_ms": 5145,
+          "retrieval_ms": 190
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2390,
+            "completion_tokens": 183,
+            "total_tokens": 2573
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 2546,
+            "completion_tokens": 206,
+            "total_tokens": 2752
+          }
+        ],
+        "tokens": 5325,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 401,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT DISTINCT p.patient_id, p.patient_name, p.rcc_no, p.city, p.clinic_name, p.gender, p.birth_date, p.age_years, p.blood_group, p.current_patient_status, p.marital_status FROM v_patient_summary AS p WHERE (p.is_active = TRUE AND TRIM(p.city) ILIKE %s) AND p.clinic_id IN (%s, %s) ORDER BY p.patient_name, p.patient_id, p.rcc_no, p.city, p.clinic_name, p.gender, p.birth_date, p.age_years, p.blood_group, p.current_patient_status, p.marital_status LIMIT %s"
+      ],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 16.08,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 5325
+    },
+    {
+      "id": "base_05",
+      "pass": false,
+      "reason": "missing_expected_columns",
+      "reference_sources": [
+        "patient_contact_master",
+        "patient_master"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "phone_number"
+      ],
+      "missing_columns_by_result": [
+        [
+          "patient_id",
+          "patient_name"
+        ]
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 427,
+          "intent_ms": 3410,
+          "patient_ms": 0,
+          "sql_gen_ms": 4562,
+          "retrieval_ms": 50
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2392,
+            "completion_tokens": 169,
+            "total_tokens": 2561
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 3511,
+            "completion_tokens": 196,
+            "total_tokens": 3707
+          }
+        ],
+        "tokens": 6268,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_contact_master",
+              "row_count": 1
+            },
+            {
+              "table": "patient_email_contact_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.5718396855478346
+        },
+        "prompt_context": {
+          "tables": [
+            "patient_contact_master",
+            "patient_email_contact_master",
+            "patient_master"
+          ],
+          "tokens": 1342,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT pm.rcc_no, pm.ed_no, pm.first_name, pm.middle_name, pm.last_name, pcm.contact_person, pcm.phone_type, pcm.isd_code, pcm.std_code, pcm.phone_number, pcm.for_communication FROM public.patient_contact_master AS pcm JOIN public.patient_master AS pm ON pcm.patient_id = pm.id WHERE (pcm.is_active = TRUE AND pm.is_active = TRUE AND NULLIF(TRIM(pcm.phone_number), %s) IS NOT NULL) AND pm.clinic_id IN (%s, %s) ORDER BY pm.last_name, pm.first_name, pm.middle_name, pm.id, pcm.id LIMIT %s"
+      ],
+      "rows": 1,
+      "reference_rows": 1,
+      "elapsed_s": 8.56,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6268
+    },
+    {
+      "id": "base_02",
+      "pass": false,
+      "reason": "missing_expected_columns",
+      "reference_sources": [
+        "v_patient_summary"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "rcc_no",
+        "gender",
+        "city",
+        "clinic_name"
+      ],
+      "missing_columns_by_result": [
+        [
+          "city"
+        ]
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 413,
+          "intent_ms": 3197,
+          "patient_ms": 0,
+          "sql_gen_ms": 4150,
+          "retrieval_ms": 33
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2387,
+            "completion_tokens": 171,
+            "total_tokens": 2558
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 5243,
+            "completion_tokens": 154,
+            "total_tokens": 5397
+          }
+        ],
+        "tokens": 7955,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            },
+            {
+              "table": "female_sexual_symptom_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_sexual_history",
+              "row_count": 0
+            },
+            {
+              "table": "male_sexual_symptom_master",
+              "row_count": 0
+            },
+            {
+              "table": "sexual_history_gradation_master",
+              "row_count": 0
+            },
+            {
+              "table": "disease_grading_master",
+              "row_count": 0
+            },
+            {
+              "table": "dwc_baseline_allopathy_diagnosis",
+              "row_count": 1
+            }
+          ],
+          "confidence": 0.6565934052438267
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary",
+            "female_sexual_symptom_master",
+            "patient_master",
+            "male_sexual_symptom_master",
+            "sexual_history_gradation_master",
+            "disease_grading_master",
+            "dwc_baseline_allopathy_diagnosis",
+            "dwc_baseline_sexual_history"
+          ],
+          "tokens": 2997,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT p.patient_id, p.patient_name, p.rcc_no, p.gender, p.birth_date, p.age_years, p.blood_group, p.current_patient_status, p.clinic_name, p.marital_status FROM v_patient_summary AS p WHERE (p.is_active = TRUE AND p.gender = %s) AND p.clinic_id IN (%s, %s) ORDER BY p.patient_name, p.patient_id LIMIT %s"
+      ],
+      "rows": 3,
+      "reference_rows": 3,
+      "elapsed_s": 8.47,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 7955
+    },
+    {
+      "id": "base_12",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "reference_sources": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 1252,
+          "intent_ms": 4473,
+          "patient_ms": 0,
+          "sql_gen_ms": 6272,
+          "retrieval_ms": 34
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2389,
+            "completion_tokens": 181,
+            "total_tokens": 2570
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 5480,
+            "completion_tokens": 271,
+            "total_tokens": 5751
+          },
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 3753,
+            "completion_tokens": 10,
+            "total_tokens": 3763
+          }
+        ],
+        "tokens": 12084,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "v_visit_all",
+              "row_count": 6
+            },
+            {
+              "table": "v_scheduled_follow_up",
+              "row_count": 2
+            },
+            {
+              "table": "v_latest_visit",
+              "row_count": 4
+            },
+            {
+              "table": "v_diagnosis_all",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.5451663588499601
+        },
+        "prompt_context": {
+          "tables": [
+            "v_comorbidity_all",
+            "comorbidity_master",
+            "dwc_baseline_comorbidities",
+            "v_visit_all",
+            "v_scheduled_follow_up",
+            "v_patient_summary",
+            "v_latest_visit",
+            "v_diagnosis_all",
+            "comorbidity_complication_master",
+            "patient_master"
+          ],
+          "tokens": 3291,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT ps.patient_id, ps.patient_name, ps.rcc_no, ps.clinic_name, ps.gender, ps.birth_date, ps.age_years, ps.blood_group, ps.current_patient_status, ps.marital_status FROM v_patient_summary AS ps WHERE (ps.is_active = TRUE AND NOT EXISTS(SELECT %s FROM v_comorbidity_all AS vca WHERE (vca.patient_id = ps.patient_id AND vca.comorbidity_name ILIKE %s) AND vca.clinic_id IN (%s, %s))) AND ps.clinic_id IN (%s, %s) ORDER BY ps.patient_name, ps.patient_id LIMIT %s"
+      ],
+      "rows": 4,
+      "reference_rows": 4,
+      "elapsed_s": 12.52,
+      "recorded_model_calls": 3,
+      "recorded_model_tokens": 12084
+    },
+    {
+      "id": "base_08",
+      "pass": false,
+      "reason": "missing_expected_columns",
+      "reference_sources": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "comorbidity_name"
+      ],
+      "missing_columns_by_result": [
+        [
+          "comorbidity_name",
+          "patient_name"
+        ]
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 376,
+          "intent_ms": 3430,
+          "patient_ms": 0,
+          "sql_gen_ms": 4166,
+          "retrieval_ms": 37
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2387,
+            "completion_tokens": 177,
+            "total_tokens": 2564
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 4182,
+            "completion_tokens": 183,
+            "total_tokens": 4365
+          }
+        ],
+        "tokens": 6929,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.5
+        },
+        "prompt_context": {
+          "tables": [
+            "comorbidity_master",
+            "v_comorbidity_all",
+            "dwc_baseline_comorbidities",
+            "patient_master",
+            "comorbidity_complication_master"
+          ],
+          "tokens": 1994,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT pm.id AS patient_id, pm.rcc_no, pm.ed_no, pm.first_name, pm.middle_name, pm.last_name, pm.gender, pm.age_in_years FROM patient_master AS pm WHERE (pm.is_active = TRUE AND EXISTS(SELECT %s FROM v_comorbidity_all AS vca WHERE (pm.id = vca.patient_id AND vca.comorbidity_name ILIKE %s) AND vca.clinic_id IN (%s, %s))) AND pm.clinic_id IN (%s, %s) ORDER BY pm.last_name, pm.first_name, pm.middle_name, pm.id LIMIT %s"
+      ],
+      "rows": 2,
+      "reference_rows": 2,
+      "elapsed_s": 8.64,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6929
+    },
+    {
+      "id": "base_07",
+      "pass": false,
+      "reason": "could_not_answer:repair_exhausted",
+      "reference_sources": [
+        "dwc_baseline_personal_medical_details",
+        "patient_master"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3220,
+          "patient_ms": 0,
+          "sql_gen_ms": 8287,
+          "retrieval_ms": 81
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2389,
+            "completion_tokens": 154,
+            "total_tokens": 2543
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 5972,
+            "completion_tokens": 463,
+            "total_tokens": 6435
+          }
+        ],
+        "tokens": 8978,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "dwc_baseline_personal_medical_details",
+              "row_count": 0
+            },
+            {
+              "table": "rac_baseline_personal_medical_details",
+              "row_count": 0
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_history_present_illness",
+              "row_count": 1
+            },
+            {
+              "table": "rac_baseline_surgical_history",
+              "row_count": 1
+            },
+            {
+              "table": "v_chemo_radiation_all",
+              "row_count": 2
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "subjective_prognosis_master",
+              "row_count": 0
+            },
+            {
+              "table": "therapy_response_master",
+              "row_count": 0
+            },
+            {
+              "table": "consanguineous_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.7625966478127756
+        },
+        "prompt_context": {
+          "tables": [
+            "dwc_baseline_personal_medical_details",
+            "rac_baseline_personal_medical_details",
+            "v_comorbidity_all",
+            "dwc_baseline_history_present_illness",
+            "rac_baseline_surgical_history",
+            "v_chemo_radiation_all",
+            "patient_master",
+            "subjective_prognosis_master",
+            "therapy_response_master",
+            "consanguineous_master"
+          ],
+          "tokens": 3722,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": "repair_exhausted"
+      },
+      "response_status": "could_not_answer",
+      "reason_code": "repair_exhausted",
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 35.26,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 8978
+    },
+    {
+      "id": "base_16",
+      "pass": false,
+      "reason": "could_not_answer:None",
+      "reference_sources": [
+        "patient_master",
+        "v_medication_all"
+      ],
+      "reference_sources_missing_from_prompt": [
+        "patient_master",
+        "v_medication_all"
+      ],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "generic_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3253,
+          "patient_ms": 0,
+          "retrieval_ms": 21
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2392,
+            "completion_tokens": 179,
+            "total_tokens": 2571
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 2547,
+            "completion_tokens": 60,
+            "total_tokens": 2607
+          }
+        ],
+        "tokens": 5178,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 404,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "could_not_answer",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 6.65,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 5178
+    },
+    {
+      "id": "base_19",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "reference_sources": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "reference_sources_missing_from_prompt": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "clinic_name",
+        "comorbidity_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3457,
+          "patient_ms": 26
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2394,
+            "completion_tokens": 202,
+            "total_tokens": 2596
+          }
+        ],
+        "tokens": 2596,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 3.51,
+      "recorded_model_calls": 1,
+      "recorded_model_tokens": 2596
+    },
+    {
+      "id": "base_22",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "reference_sources": [
+        "v_chemo_radiation_all"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "clinic_name",
+        "chemo_radiation_type",
+        "drug_regimen_name",
+        "start_date"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 329,
+          "intent_ms": 4014,
+          "patient_ms": 0,
+          "sql_gen_ms": 6798,
+          "retrieval_ms": 41
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2389,
+            "completion_tokens": 212,
+            "total_tokens": 2601
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 6255,
+            "completion_tokens": 337,
+            "total_tokens": 6592
+          }
+        ],
+        "tokens": 9193,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_chemo_radiation_all",
+              "row_count": 2
+            },
+            {
+              "table": "dwc_baseline_chemo_radiation",
+              "row_count": 1
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "rac_baseline_surgical_history",
+              "row_count": 1
+            },
+            {
+              "table": "v_diagnosis_all",
+              "row_count": 3
+            },
+            {
+              "table": "dwc_baseline_surgical_history",
+              "row_count": 1
+            },
+            {
+              "table": "chemotherapy_radiation_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "chemo_radiation_brand_master",
+              "row_count": 0
+            },
+            {
+              "table": "drug_regimen_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.7921066525871172
+        },
+        "prompt_context": {
+          "tables": [
+            "v_chemo_radiation_all",
+            "dwc_baseline_chemo_radiation",
+            "v_comorbidity_all",
+            "rac_baseline_surgical_history",
+            "v_diagnosis_all",
+            "dwc_baseline_surgical_history",
+            "chemotherapy_radiation_master",
+            "patient_master",
+            "chemo_radiation_brand_master",
+            "drug_regimen_master"
+          ],
+          "tokens": 4024,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {},
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT vcr.patient_id, pm.rcc_no, pm.ed_no, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, vcr.clinic_name, vcr.stage, vcr.chemo_radiation_type, vcr.drug_regimen_name, vcr.brand_name, vcr.day, vcr.start_date, vcr.end_date, vcr.strength, vcr.duration, vcr.route_name, vcr.response_name, vcr.remark, vcr.cycle_no FROM v_chemo_radiation_all AS vcr JOIN patient_master AS pm ON vcr.patient_id = pm.id WHERE ((vcr.stage = %s AND pm.is_active = TRUE) AND vcr.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) ORDER BY vcr.clinic_name, vcr.patient_id, vcr.start_date, vcr.cycle_no, vcr.day, vcr.chemo_radiation_type, vcr.drug_regimen_name, vcr.brand_name, vcr.end_date, vcr.strength, vcr.duration, vcr.route_name, vcr.response_name, vcr.remark LIMIT %s"
+      ],
+      "rows": 2,
+      "reference_rows": 2,
+      "elapsed_s": 12.44,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 9193
+    },
+    {
+      "id": "base_15",
+      "pass": false,
+      "reason": "could_not_answer:None",
+      "reference_sources": [
+        "patient_master",
+        "v_diagnosis_all"
+      ],
+      "reference_sources_missing_from_prompt": [
+        "patient_master",
+        "v_diagnosis_all"
+      ],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "disease_type_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3239,
+          "patient_ms": 0,
+          "retrieval_ms": 25
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2392,
+            "completion_tokens": 187,
+            "total_tokens": 2579
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 2504,
+            "completion_tokens": 81,
+            "total_tokens": 2585
+          }
+        ],
+        "tokens": 5164,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 358,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "could_not_answer",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 8.53,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 5164
+    },
+    {
+      "id": "base_21",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "reference_sources": [
+        "dwc_baseline_surgical_history",
+        "rac_baseline_surgical_history"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 10524,
+          "intent_ms": 3165,
+          "patient_ms": 0,
+          "sql_gen_ms": 10503,
+          "retrieval_ms": 39
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2388,
+            "completion_tokens": 154,
+            "total_tokens": 2542
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 5875,
+            "completion_tokens": 615,
+            "total_tokens": 6490
+          },
+          {
+            "call_name": "repair",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 4612,
+            "completion_tokens": 495,
+            "total_tokens": 5107
+          },
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 4465,
+            "completion_tokens": 10,
+            "total_tokens": 4475
+          }
+        ],
+        "tokens": 18614,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "dwc_baseline_surgical_history",
+              "row_count": 1
+            },
+            {
+              "table": "rac_baseline_surgical_history",
+              "row_count": 1
+            },
+            {
+              "table": "dwc_baseline_history_present_illness",
+              "row_count": 1
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "v_chemo_radiation_all",
+              "row_count": 2
+            },
+            {
+              "table": "surgical_outcome_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "subjective_prognosis_master",
+              "row_count": 0
+            },
+            {
+              "table": "therapy_response_master",
+              "row_count": 0
+            },
+            {
+              "table": "surgery_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.6945425971197896
+        },
+        "prompt_context": {
+          "tables": [
+            "dwc_baseline_surgical_history",
+            "rac_baseline_surgical_history",
+            "dwc_baseline_history_present_illness",
+            "v_comorbidity_all",
+            "v_chemo_radiation_all",
+            "surgical_outcome_master",
+            "patient_master",
+            "subjective_prognosis_master",
+            "therapy_response_master",
+            "surgery_master"
+          ],
+          "tokens": 3649,
+          "dropped_for_budget": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT %s AS clinic_name, ds.id AS surgical_history_id, pm.id AS patient_id, pm.rcc_no, pm.ed_no, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, ds.surgery_month, ds.surgery_year, sm.name AS surgery_name, ds.organ, ds.indication, CAST(NULL AS INT) AS indication_id, som.name AS surgical_outcome_name, ds.complications, ds.comment FROM dwc.dwc_baseline_surgical_history AS ds JOIN public.patient_master AS pm ON ds.patient_id = pm.id LEFT JOIN public.surgery_master AS sm ON (ds.surgery_id = sm.id AND sm.is_active = TRUE) AND sm.clinic_id IN (%s, %s) LEFT JOIN public.surgical_outcome_master AS som ON (ds.surgical_outcome_id = som.id AND som.is_active = TRUE) AND som.clinic_id IN (%s, %s) WHERE ((ds.is_active = TRUE AND pm.is_active = TRUE) AND ds.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) UNION ALL SELECT %s AS clinic_name, rbsh.id AS surgical_history_id, pm.id AS patient_id, pm.rcc_no, pm.ed_no, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, CAST(rbsh.surgery_month AS INT), CAST(rbsh.surgery_year AS INT), sm.name AS surgery_name, CAST(NULL AS VARCHAR) AS organ, CAST(NULL AS VARCHAR) AS indication, CAST(NULL AS INT) AS indication_id, som.name AS surgical_outcome_name, rbsh.complications, rbsh.comment FROM rac.rac_baseline_surgical_history AS rbsh JOIN public.patient_master AS pm ON pm.id = rbsh.patient_id LEFT JOIN public.surgery_master AS sm ON (rbsh.surgery_id = sm.id AND sm.is_active = TRUE) AND sm.clinic_id IN (%s, %s) LEFT JOIN public.surgical_outcome_master AS som ON (rbsh.surgical_outcome_id = som.id AND som.is_active = TRUE) AND som.clinic_id IN (%s, %s) WHERE ((rbsh.is_active = TRUE AND pm.is_active = TRUE) AND rbsh.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) ORDER BY clinic_name, patient_id, surgery_year DESC NULLS LAST, surgery_month DESC NULLS LAST, surgical_history_id LIMIT %s"
+      ],
+      "rows": 2,
+      "reference_rows": 2,
+      "elapsed_s": 24.33,
+      "recorded_model_calls": 4,
+      "recorded_model_tokens": 18614
+    }
+  ],
+  "expected_ids": [
+    "base_06",
+    "base_04",
+    "base_05",
+    "base_07",
+    "base_02",
+    "base_12",
+    "base_08",
+    "base_16",
+    "base_19",
+    "base_21",
+    "base_22",
+    "base_15"
+  ],
+  "wall_s": 78.61
+}

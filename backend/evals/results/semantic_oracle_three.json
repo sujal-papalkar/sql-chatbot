@@ -1,0 +1,239 @@
+{
+  "database": "rasayu_nlq_eval_44c9f79f",
+  "model": "gpt-6.2-sol",
+  "batch": "three",
+  "cases": [
+    {
+      "id": "base_08",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(pm.first_name, %s), NULLIF(pm.middle_name, %s), NULLIF(pm.last_name, %s)) AS patient_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE ((pm.is_active = TRUE AND vc.stage = %s AND vc.comorbidity_name ILIKE %s) AND vc.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) GROUP BY vc.patient_id, pm.first_name, pm.middle_name, pm.last_name ORDER BY patient_name, vc.patient_id LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_comorbidity_all",
+          "patient_master"
+        ],
+        "reference_rows": 2,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "comorbidity_name"
+        ],
+        "sql_shapes": [
+          "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(pm.first_name, %s), NULLIF(pm.middle_name, %s), NULLIF(pm.last_name, %s)) AS patient_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE pm.is_active = TRUE AND vc.stage = %s AND vc.comorbidity_name ILIKE %s GROUP BY vc.patient_id, pm.first_name, pm.middle_name, pm.last_name ORDER BY patient_name, vc.patient_id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.12",
+            "prompt_tokens": 3321,
+            "completion_tokens": 341,
+            "total_tokens": 3662,
+            "cost_usd": null,
+            "latency_ms": 8164
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(pm.first_name, %s), NULLIF(pm.middle_name, %s), NULLIF(pm.last_name, %s)) AS patient_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE ((pm.is_active = TRUE AND vc.stage = %s AND vc.comorbidity_name ILIKE %s) AND vc.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) GROUP BY vc.patient_id, pm.first_name, pm.middle_name, pm.last_name ORDER BY patient_name, vc.patient_id LIMIT %s",
+            "rows": 2,
+            "columns": [
+              "patient_id",
+              "patient_name",
+              "comorbidity_name"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 2
+      },
+      "elapsed_s": 11.09,
+      "provider_calls": 1,
+      "provider_tokens": 3662
+    },
+    {
+      "id": "base_22",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT cr.patient_id, cr.clinic_name, cr.stage, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.day, cr.start_date, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark, cr.cycle_no FROM v_chemo_radiation_all AS cr WHERE cr.stage = %s AND cr.clinic_id IN (%s, %s) ORDER BY cr.start_date DESC NULLS LAST, cr.patient_id, cr.clinic_name, cr.chemo_radiation_type, cr.drug_regimen_name, cr.cycle_no, cr.day, cr.brand_name, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_chemo_radiation_all"
+        ],
+        "reference_rows": 2,
+        "reference_columns": [
+          "patient_id",
+          "clinic_name",
+          "chemo_radiation_type",
+          "drug_regimen_name",
+          "start_date"
+        ],
+        "sql_shapes": [
+          "SELECT cr.patient_id, cr.clinic_name, cr.stage, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.day, cr.start_date, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark, cr.cycle_no FROM v_chemo_radiation_all AS cr WHERE cr.stage = %s ORDER BY cr.start_date DESC NULLS LAST, cr.patient_id, cr.clinic_name, cr.chemo_radiation_type, cr.drug_regimen_name, cr.cycle_no, cr.day, cr.brand_name, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.12",
+            "prompt_tokens": 2518,
+            "completion_tokens": 231,
+            "total_tokens": 2749,
+            "cost_usd": null,
+            "latency_ms": 4700
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT cr.patient_id, cr.clinic_name, cr.stage, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.day, cr.start_date, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark, cr.cycle_no FROM v_chemo_radiation_all AS cr WHERE cr.stage = %s AND cr.clinic_id IN (%s, %s) ORDER BY cr.start_date DESC NULLS LAST, cr.patient_id, cr.clinic_name, cr.chemo_radiation_type, cr.drug_regimen_name, cr.cycle_no, cr.day, cr.brand_name, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark LIMIT %s",
+            "rows": 2,
+            "columns": [
+              "patient_id",
+              "clinic_name",
+              "stage",
+              "chemo_radiation_type",
+              "drug_regimen_name",
+              "brand_name",
+              "day",
+              "start_date",
+              "end_date",
+              "strength",
+              "duration",
+              "route_name",
+              "response_name",
+              "remark",
+              "cycle_no"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 2
+      },
+      "elapsed_s": 5.2,
+      "provider_calls": 1,
+      "provider_tokens": 2749
+    },
+    {
+      "id": "base_21",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT %s AS clinic_name, d.id AS record_id, d.patient_id, d.surgery_year, d.surgery_month, surgery_master.name AS surgery, d.organ, CAST(NULL AS VARCHAR) AS indication, surgical_outcome_master.name AS surgical_outcome, d.complications, d.comment FROM dwc.dwc_baseline_surgical_history AS d LEFT JOIN surgery_master ON (d.surgery_id = surgery_master.id AND surgery_master.is_active = TRUE) AND surgery_master.clinic_id IN (%s, %s) LEFT JOIN surgical_outcome_master ON (d.surgical_outcome_id = surgical_outcome_master.id AND surgical_outcome_master.is_active = TRUE) AND surgical_outcome_master.clinic_id IN (%s, %s) WHERE d.is_active = TRUE AND d.clinic_id IN (%s, %s) UNION ALL SELECT %s AS clinic_name, r.id AS record_id, r.patient_id, r.surgery_year, r.surgery_month, surgery_master.name AS surgery, CAST(NULL AS VARCHAR) AS organ, surgery_indication_master.name AS indication, surgical_outcome_master.name AS surgical_outcome, r.complications, r.comment FROM rac.rac_baseline_surgical_history AS r LEFT JOIN surgery_master ON (r.surgery_id = surgery_master.id AND surgery_master.is_active = TRUE) AND surgery_master.clinic_id IN (%s, %s) LEFT JOIN surgical_outcome_master ON (r.surgical_outcome_id = surgical_outcome_master.id AND surgical_outcome_master.is_active = TRUE) AND surgical_outcome_master.clinic_id IN (%s, %s) LEFT JOIN surgery_indication_master ON (r.indication_id = surgery_indication_master.id AND surgery_indication_master.is_active = TRUE) AND surgery_indication_master.clinic_id IN (%s, %s) WHERE r.is_active = TRUE AND r.clinic_id IN (%s, %s) ORDER BY clinic_name, patient_id, surgery_year DESC NULLS LAST, surgery_month DESC NULLS LAST, record_id LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "dwc_baseline_surgical_history",
+          "rac_baseline_surgical_history"
+        ],
+        "reference_rows": 2,
+        "reference_columns": [
+          "patient_id"
+        ],
+        "sql_shapes": [
+          "SELECT %s AS clinic_name, d.id AS record_id, d.patient_id, d.surgery_year, d.surgery_month, d.surgery_id, d.organ, d.indication, CAST(NULL AS INT) AS indication_id, d.surgical_outcome_id, d.complications, d.comment FROM dwc.dwc_baseline_surgical_history AS d WHERE d.is_active = TRUE UNION ALL SELECT %s AS clinic_name, r.id AS record_id, r.patient_id, r.surgery_year, r.surgery_month, r.surgery_id, CAST(NULL AS VARCHAR) AS organ, CAST(NULL AS VARCHAR) AS indication, r.indication_id, r.surgical_outcome_id, r.complications, r.comment FROM rac.rac_baseline_surgical_history AS r WHERE r.is_active = TRUE ORDER BY clinic_name, patient_id, surgery_year DESC NULLS LAST, surgery_month DESC NULLS LAST, record_id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.12",
+            "prompt_tokens": 2753,
+            "completion_tokens": 350,
+            "total_tokens": 3103,
+            "cost_usd": null,
+            "latency_ms": 9522
+          },
+          {
+            "call_name": "repair",
+            "model": "gpt-4o-mini",
+            "prompt_version": "v3.12",
+            "prompt_tokens": 1230,
+            "completion_tokens": 415,
+            "total_tokens": 1645,
+            "cost_usd": 0.0004335,
+            "latency_ms": 7898
+          },
+          {
+            "call_name": "repair",
+            "model": "gpt-4o-mini",
+            "prompt_version": "v3.12",
+            "prompt_tokens": 1157,
+            "completion_tokens": 424,
+            "total_tokens": 1581,
+            "cost_usd": 0.0004279499999999999,
+            "latency_ms": 7570
+          },
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_version": "v3.12",
+            "prompt_tokens": 1189,
+            "completion_tokens": 10,
+            "total_tokens": 1199,
+            "cost_usd": 0.00018434999999999998,
+            "latency_ms": 1295
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT %s AS clinic_name, d.id AS record_id, d.patient_id, d.surgery_year, d.surgery_month, surgery_master.name AS surgery, d.organ, CAST(NULL AS VARCHAR) AS indication, surgical_outcome_master.name AS surgical_outcome, d.complications, d.comment FROM dwc.dwc_baseline_surgical_history AS d LEFT JOIN surgery_master ON (d.surgery_id = surgery_master.id AND surgery_master.is_active = TRUE) AND surgery_master.clinic_id IN (%s, %s) LEFT JOIN surgical_outcome_master ON (d.surgical_outcome_id = surgical_outcome_master.id AND surgical_outcome_master.is_active = TRUE) AND surgical_outcome_master.clinic_id IN (%s, %s) WHERE d.is_active = TRUE AND d.clinic_id IN (%s, %s) UNION ALL SELECT %s AS clinic_name, r.id AS record_id, r.patient_id, r.surgery_year, r.surgery_month, surgery_master.name AS surgery, CAST(NULL AS VARCHAR) AS organ, surgery_indication_master.name AS indication, surgical_outcome_master.name AS surgical_outcome, r.complications, r.comment FROM rac.rac_baseline_surgical_history AS r LEFT JOIN surgery_master ON (r.surgery_id = surgery_master.id AND surgery_master.is_active = TRUE) AND surgery_master.clinic_id IN (%s, %s) LEFT JOIN surgical_outcome_master ON (r.surgical_outcome_id = surgical_outcome_master.id AND surgical_outcome_master.is_active = TRUE) AND surgical_outcome_master.clinic_id IN (%s, %s) LEFT JOIN surgery_indication_master ON (r.indication_id = surgery_indication_master.id AND surgery_indication_master.is_active = TRUE) AND surgery_indication_master.clinic_id IN (%s, %s) WHERE r.is_active = TRUE AND r.clinic_id IN (%s, %s) ORDER BY clinic_name, patient_id, surgery_year DESC NULLS LAST, surgery_month DESC NULLS LAST, record_id LIMIT %s",
+            "rows": 2,
+            "columns": [
+              "clinic_name",
+              "record_id",
+              "patient_id",
+              "surgery_year",
+              "surgery_month",
+              "surgery",
+              "organ",
+              "indication",
+              "surgical_outcome",
+              "complications",
+              "comment"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 2
+      },
+      "elapsed_s": 27.03,
+      "provider_calls": 4,
+      "provider_tokens": 7528
+    }
+  ],
+  "expected_ids": [
+    "base_08",
+    "base_21",
+    "base_22"
+  ],
+  "wall_s": 27.04
+}

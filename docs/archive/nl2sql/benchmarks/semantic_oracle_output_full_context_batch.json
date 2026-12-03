@@ -1,0 +1,763 @@
+{
+  "database": "rasayu_nlq_eval_44c9f79f",
+  "model": "gpt-6.2-sol",
+  "batch": "full_context_batch",
+  "cases": [
+    {
+      "id": "base_04",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT p.patient_id, p.patient_name, p.rcc_no, p.city, p.clinic_name FROM v_patient_summary AS p WHERE (p.is_active = TRUE AND p.city ILIKE %s) AND p.clinic_id IN (%s, %s) ORDER BY p.patient_name, p.patient_id, p.clinic_name LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_patient_summary"
+        ],
+        "reference_rows": 1,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "rcc_no",
+          "city",
+          "clinic_name"
+        ],
+        "sql_shapes": [
+          "SELECT p.patient_id, p.patient_name, p.rcc_no, p.city, p.clinic_name FROM v_patient_summary AS p WHERE p.is_active = TRUE AND p.city ILIKE %s ORDER BY p.patient_name, p.patient_id, p.clinic_name"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 2631,
+            "completion_tokens": 136,
+            "total_tokens": 2767,
+            "cost_usd": 0.006622,
+            "latency_ms": 3724
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT p.patient_id, p.patient_name, p.rcc_no, p.city, p.clinic_name FROM v_patient_summary AS p WHERE (p.is_active = TRUE AND p.city ILIKE %s) AND p.clinic_id IN (%s, %s) ORDER BY p.patient_name, p.patient_id, p.clinic_name LIMIT %s",
+            "rows": 1,
+            "columns": [
+              "patient_id",
+              "patient_name",
+              "rcc_no",
+              "city",
+              "clinic_name"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 1
+      },
+      "elapsed_s": 6.43,
+      "provider_calls": 1,
+      "provider_tokens": 2767
+    },
+    {
+      "id": "base_06",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT p.patient_id, p.patient_name, p.rcc_no, p.gender, p.blood_group, p.city, p.clinic_name, p.birth_date, p.age_years, p.current_patient_status, p.marital_status FROM v_patient_summary AS p WHERE (p.is_active = TRUE AND p.rcc_no = %s) AND p.clinic_id IN (%s, %s) ORDER BY p.patient_id, p.clinic_name LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_patient_summary"
+        ],
+        "reference_rows": 1,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "rcc_no",
+          "gender",
+          "blood_group",
+          "city",
+          "clinic_name"
+        ],
+        "sql_shapes": [
+          "SELECT p.patient_id, p.patient_name, p.rcc_no, p.gender, p.blood_group, p.city, p.clinic_name, p.birth_date, p.age_years, p.current_patient_status, p.marital_status FROM v_patient_summary AS p WHERE p.is_active = TRUE AND p.rcc_no = %s ORDER BY p.patient_id, p.clinic_name"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 2658,
+            "completion_tokens": 173,
+            "total_tokens": 2831,
+            "cost_usd": 0.007046,
+            "latency_ms": 6445
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT p.patient_id, p.patient_name, p.rcc_no, p.gender, p.blood_group, p.city, p.clinic_name, p.birth_date, p.age_years, p.current_patient_status, p.marital_status FROM v_patient_summary AS p WHERE (p.is_active = TRUE AND p.rcc_no = %s) AND p.clinic_id IN (%s, %s) ORDER BY p.patient_id, p.clinic_name LIMIT %s",
+            "rows": 1,
+            "columns": [
+              "patient_id",
+              "patient_name",
+              "rcc_no",
+              "gender",
+              "blood_group",
+              "city",
+              "clinic_name",
+              "birth_date",
+              "age_years",
+              "current_patient_status",
+              "marital_status"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 1
+      },
+      "elapsed_s": 6.86,
+      "provider_calls": 1,
+      "provider_tokens": 2831
+    },
+    {
+      "id": "base_05",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, pcm.isd_code, pcm.std_code, pcm.phone_number, pcm.for_communication FROM patient_contact_master AS pcm JOIN patient_master AS pm ON pm.id = pcm.patient_id WHERE (pm.is_active = TRUE AND pcm.is_active = TRUE AND NULLIF(TRIM(pcm.phone_number), %s) IS NOT NULL) AND pm.clinic_id IN (%s, %s) ORDER BY patient_name, pm.id, pcm.id LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "patient_master",
+          "patient_contact_master"
+        ],
+        "reference_rows": 1,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "phone_number"
+        ],
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, pcm.isd_code, pcm.std_code, pcm.phone_number, pcm.for_communication FROM patient_contact_master AS pcm JOIN patient_master AS pm ON pm.id = pcm.patient_id WHERE pm.is_active = TRUE AND pcm.is_active = TRUE AND NULLIF(TRIM(pcm.phone_number), %s) IS NOT NULL ORDER BY patient_name, pm.id, pcm.id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 3376,
+            "completion_tokens": 201,
+            "total_tokens": 3577,
+            "cost_usd": 0.008762,
+            "latency_ms": 3519
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, pcm.isd_code, pcm.std_code, pcm.phone_number, pcm.for_communication FROM patient_contact_master AS pcm JOIN patient_master AS pm ON pm.id = pcm.patient_id WHERE (pm.is_active = TRUE AND pcm.is_active = TRUE AND NULLIF(TRIM(pcm.phone_number), %s) IS NOT NULL) AND pm.clinic_id IN (%s, %s) ORDER BY patient_name, pm.id, pcm.id LIMIT %s",
+            "rows": 1,
+            "columns": [
+              "patient_id",
+              "patient_name",
+              "isd_code",
+              "std_code",
+              "phone_number",
+              "for_communication"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 1
+      },
+      "elapsed_s": 3.88,
+      "provider_calls": 1,
+      "provider_tokens": 3577
+    },
+    {
+      "id": "base_02",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT p.patient_id, p.patient_name, p.rcc_no, p.gender, p.city, p.clinic_name FROM v_patient_summary AS p WHERE (p.is_active = TRUE AND p.gender ILIKE %s) AND p.clinic_id IN (%s, %s) ORDER BY p.patient_name, p.patient_id, p.clinic_name LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_patient_summary"
+        ],
+        "reference_rows": 3,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "rcc_no",
+          "gender",
+          "city",
+          "clinic_name"
+        ],
+        "sql_shapes": [
+          "SELECT p.patient_id, p.patient_name, p.rcc_no, p.gender, p.city, p.clinic_name FROM v_patient_summary AS p WHERE p.is_active = TRUE AND p.gender ILIKE %s ORDER BY p.patient_name, p.patient_id, p.clinic_name"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 2628,
+            "completion_tokens": 136,
+            "total_tokens": 2764,
+            "cost_usd": 0.006616,
+            "latency_ms": 3130
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT p.patient_id, p.patient_name, p.rcc_no, p.gender, p.city, p.clinic_name FROM v_patient_summary AS p WHERE (p.is_active = TRUE AND p.gender ILIKE %s) AND p.clinic_id IN (%s, %s) ORDER BY p.patient_name, p.patient_id, p.clinic_name LIMIT %s",
+            "rows": 3,
+            "columns": [
+              "patient_id",
+              "patient_name",
+              "rcc_no",
+              "gender",
+              "city",
+              "clinic_name"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 3
+      },
+      "elapsed_s": 3.5,
+      "provider_calls": 1,
+      "provider_tokens": 2764
+    },
+    {
+      "id": "base_12",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name FROM patient_master AS pm WHERE (pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM v_comorbidity_all AS vc WHERE (vc.patient_id = pm.id AND vc.stage = %s AND vc.comorbidity_name ILIKE %s) AND vc.clinic_id IN (%s, %s))) AND pm.clinic_id IN (%s, %s) ORDER BY patient_name, patient_id LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "patient_master",
+          "v_comorbidity_all"
+        ],
+        "reference_rows": 4,
+        "reference_columns": [
+          "patient_id",
+          "patient_name"
+        ],
+        "sql_shapes": [
+          "SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name FROM patient_master AS pm WHERE pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM v_comorbidity_all AS vc WHERE vc.patient_id = pm.id AND vc.stage = %s AND vc.comorbidity_name ILIKE %s) ORDER BY patient_name, patient_id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 3421,
+            "completion_tokens": 189,
+            "total_tokens": 3610,
+            "cost_usd": 0.008732,
+            "latency_ms": 3940
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name FROM patient_master AS pm WHERE (pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM v_comorbidity_all AS vc WHERE (vc.patient_id = pm.id AND vc.stage = %s AND vc.comorbidity_name ILIKE %s) AND vc.clinic_id IN (%s, %s))) AND pm.clinic_id IN (%s, %s) ORDER BY patient_name, patient_id LIMIT %s",
+            "rows": 4,
+            "columns": [
+              "patient_id",
+              "patient_name"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 4
+      },
+      "elapsed_s": 4.58,
+      "provider_calls": 1,
+      "provider_tokens": 3610
+    },
+    {
+      "id": "base_07",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT d.id AS baseline_record_id, d.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, marital_status_master.name AS marital_status, consanguineous_master.name AS consanguineous, d.marital_remark, allergy_type.allergy_type, allergy_reason.allergy_reason, d.allergy_remark, d.remark FROM dwc.dwc_baseline_personal_medical_details AS d JOIN public.patient_master AS pm ON d.patient_id = pm.id LEFT JOIN marital_status_master ON (d.marital_status_id = marital_status_master.id AND marital_status_master.is_active = TRUE) AND marital_status_master.clinic_id IN (%s, %s) LEFT JOIN consanguineous_master ON (d.consanguineous_id = consanguineous_master.id AND consanguineous_master.is_active = TRUE) AND consanguineous_master.clinic_id IN (%s, %s) LEFT JOIN LATERAL (SELECT STRING_AGG(DISTINCT x.name, %s ORDER BY x.name) AS allergy_type FROM allergy_type_master AS x WHERE (x.id = ANY(d.allergy_type_id) AND x.is_active = TRUE) AND x.clinic_id IN (%s, %s)) AS allergy_type ON TRUE LEFT JOIN LATERAL (SELECT STRING_AGG(DISTINCT x.name, %s ORDER BY x.name) AS allergy_reason FROM allergy_reason_master AS x WHERE (x.id = ANY(d.allergy_reason_id) AND x.is_active = TRUE) AND x.clinic_id IN (%s, %s)) AS allergy_reason ON TRUE WHERE ((d.is_active = TRUE AND pm.is_active = TRUE) AND d.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) ORDER BY d.patient_id, d.id LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "dwc_baseline_personal_medical_details",
+          "patient_master"
+        ],
+        "reference_rows": 1,
+        "reference_columns": [
+          "patient_id",
+          "patient_name"
+        ],
+        "sql_shapes": [
+          "SELECT d.id AS baseline_record_id, d.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, d.marital_status_id, d.consanguineous_id, d.marital_remark, d.allergy_type_id, d.allergy_reason_id, d.allergy_remark, d.remark FROM dwc.dwc_baseline_personal_medical_details AS d JOIN public.patient_master AS pm ON d.patient_id = pm.id WHERE d.is_active = TRUE AND pm.is_active = TRUE ORDER BY d.patient_id, d.id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 3512,
+            "completion_tokens": 255,
+            "total_tokens": 3767,
+            "cost_usd": 0.009574,
+            "latency_ms": 4305
+          },
+          {
+            "call_name": "repair",
+            "model": "gpt-4o-mini",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 1841,
+            "completion_tokens": 380,
+            "total_tokens": 2221,
+            "cost_usd": 0.00050415,
+            "latency_ms": 6163
+          },
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 1828,
+            "completion_tokens": 10,
+            "total_tokens": 1838,
+            "cost_usd": 0.0002802,
+            "latency_ms": 877
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT d.id AS baseline_record_id, d.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, marital_status_master.name AS marital_status, consanguineous_master.name AS consanguineous, d.marital_remark, allergy_type.allergy_type, allergy_reason.allergy_reason, d.allergy_remark, d.remark FROM dwc.dwc_baseline_personal_medical_details AS d JOIN public.patient_master AS pm ON d.patient_id = pm.id LEFT JOIN marital_status_master ON (d.marital_status_id = marital_status_master.id AND marital_status_master.is_active = TRUE) AND marital_status_master.clinic_id IN (%s, %s) LEFT JOIN consanguineous_master ON (d.consanguineous_id = consanguineous_master.id AND consanguineous_master.is_active = TRUE) AND consanguineous_master.clinic_id IN (%s, %s) LEFT JOIN LATERAL (SELECT STRING_AGG(DISTINCT x.name, %s ORDER BY x.name) AS allergy_type FROM allergy_type_master AS x WHERE (x.id = ANY(d.allergy_type_id) AND x.is_active = TRUE) AND x.clinic_id IN (%s, %s)) AS allergy_type ON TRUE LEFT JOIN LATERAL (SELECT STRING_AGG(DISTINCT x.name, %s ORDER BY x.name) AS allergy_reason FROM allergy_reason_master AS x WHERE (x.id = ANY(d.allergy_reason_id) AND x.is_active = TRUE) AND x.clinic_id IN (%s, %s)) AS allergy_reason ON TRUE WHERE ((d.is_active = TRUE AND pm.is_active = TRUE) AND d.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) ORDER BY d.patient_id, d.id LIMIT %s",
+            "rows": 1,
+            "columns": [
+              "baseline_record_id",
+              "patient_id",
+              "patient_name",
+              "marital_status",
+              "consanguineous",
+              "marital_remark",
+              "allergy_type",
+              "allergy_reason",
+              "allergy_remark",
+              "remark"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 1
+      },
+      "elapsed_s": 12.43,
+      "provider_calls": 3,
+      "provider_tokens": 7826
+    },
+    {
+      "id": "base_16",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": false,
+          "reason": "gen_out_of_scope"
+        }
+      },
+      "generation": {
+        "status": "out_of_scope",
+        "prompt_tables": [
+          "v_medication_all",
+          "patient_master"
+        ],
+        "reference_rows": 1,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "generic_name"
+        ],
+        "sql_shapes": [],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 3439,
+            "completion_tokens": 90,
+            "total_tokens": 3529,
+            "cost_usd": 0.007778,
+            "latency_ms": 2807
+          }
+        ]
+      },
+      "elapsed_s": 2.84,
+      "provider_calls": 1,
+      "provider_tokens": 3529
+    },
+    {
+      "id": "base_08",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE ((pm.is_active = TRUE AND vc.stage = %s AND vc.comorbidity_name ILIKE %s) AND vc.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) GROUP BY vc.patient_id, pm.id ORDER BY patient_name, vc.patient_id LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_comorbidity_all",
+          "patient_master"
+        ],
+        "reference_rows": 2,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "comorbidity_name"
+        ],
+        "sql_shapes": [
+          "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE pm.is_active = TRUE AND vc.stage = %s AND vc.comorbidity_name ILIKE %s GROUP BY vc.patient_id, pm.id ORDER BY patient_name, vc.patient_id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 3429,
+            "completion_tokens": 218,
+            "total_tokens": 3647,
+            "cost_usd": 0.009038,
+            "latency_ms": 3945
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE ((pm.is_active = TRUE AND vc.stage = %s AND vc.comorbidity_name ILIKE %s) AND vc.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) GROUP BY vc.patient_id, pm.id ORDER BY patient_name, vc.patient_id LIMIT %s",
+            "rows": 2,
+            "columns": [
+              "patient_id",
+              "patient_name",
+              "comorbidity_name"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 2
+      },
+      "elapsed_s": 4.42,
+      "provider_calls": 1,
+      "provider_tokens": 3647
+    },
+    {
+      "id": "base_19",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": false,
+          "reason": "row_count_mismatch: expected=1, got=2",
+          "sql": [
+            "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, vc.clinic_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE ((pm.is_active = TRUE AND vc.stage = %s AND vc.clinic_name = %s AND (vc.comorbidity_name = %s OR vc.comorbidity_name ILIKE %s)) AND vc.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) GROUP BY vc.patient_id, pm.first_name, pm.middle_name, pm.last_name, vc.clinic_name ORDER BY patient_name, vc.patient_id LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_comorbidity_all",
+          "patient_master"
+        ],
+        "reference_rows": 1,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "clinic_name",
+          "comorbidity_name"
+        ],
+        "sql_shapes": [
+          "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, vc.clinic_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE pm.is_active = TRUE AND vc.stage = %s AND vc.clinic_name = %s AND (vc.comorbidity_name = %s OR vc.comorbidity_name ILIKE %s) GROUP BY vc.patient_id, pm.first_name, pm.middle_name, pm.last_name, vc.clinic_name ORDER BY patient_name, vc.patient_id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 3452,
+            "completion_tokens": 425,
+            "total_tokens": 3877,
+            "cost_usd": 0.011154,
+            "latency_ms": 6815
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT vc.patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, vc.clinic_name, STRING_AGG(DISTINCT vc.comorbidity_name, %s ORDER BY vc.comorbidity_name) AS comorbidity_name FROM v_comorbidity_all AS vc JOIN patient_master AS pm ON vc.patient_id = pm.id WHERE ((pm.is_active = TRUE AND vc.stage = %s AND vc.clinic_name = %s AND (vc.comorbidity_name = %s OR vc.comorbidity_name ILIKE %s)) AND vc.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) GROUP BY vc.patient_id, pm.first_name, pm.middle_name, pm.last_name, vc.clinic_name ORDER BY patient_name, vc.patient_id LIMIT %s",
+            "rows": 2,
+            "columns": [
+              "patient_id",
+              "patient_name",
+              "clinic_name",
+              "comorbidity_name"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 2
+      },
+      "elapsed_s": 7.4,
+      "provider_calls": 1,
+      "provider_tokens": 3877
+    },
+    {
+      "id": "base_22",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT cr.patient_id, cr.clinic_name, cr.stage, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.day, cr.start_date, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark, cr.cycle_no FROM v_chemo_radiation_all AS cr WHERE cr.stage = %s AND cr.clinic_id IN (%s, %s) ORDER BY cr.patient_id, cr.clinic_name, cr.start_date, cr.chemo_radiation_type, cr.drug_regimen_name, cr.cycle_no, cr.day, cr.brand_name, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_chemo_radiation_all"
+        ],
+        "reference_rows": 2,
+        "reference_columns": [
+          "patient_id",
+          "clinic_name",
+          "chemo_radiation_type",
+          "drug_regimen_name",
+          "start_date"
+        ],
+        "sql_shapes": [
+          "SELECT cr.patient_id, cr.clinic_name, cr.stage, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.day, cr.start_date, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark, cr.cycle_no FROM v_chemo_radiation_all AS cr WHERE cr.stage = %s ORDER BY cr.patient_id, cr.clinic_name, cr.start_date, cr.chemo_radiation_type, cr.drug_regimen_name, cr.cycle_no, cr.day, cr.brand_name, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 2626,
+            "completion_tokens": 196,
+            "total_tokens": 2822,
+            "cost_usd": 0.007212,
+            "latency_ms": 3832
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT cr.patient_id, cr.clinic_name, cr.stage, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.day, cr.start_date, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark, cr.cycle_no FROM v_chemo_radiation_all AS cr WHERE cr.stage = %s AND cr.clinic_id IN (%s, %s) ORDER BY cr.patient_id, cr.clinic_name, cr.start_date, cr.chemo_radiation_type, cr.drug_regimen_name, cr.cycle_no, cr.day, cr.brand_name, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark LIMIT %s",
+            "rows": 2,
+            "columns": [
+              "patient_id",
+              "clinic_name",
+              "stage",
+              "chemo_radiation_type",
+              "drug_regimen_name",
+              "brand_name",
+              "day",
+              "start_date",
+              "end_date",
+              "strength",
+              "duration",
+              "route_name",
+              "response_name",
+              "remark",
+              "cycle_no"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 2
+      },
+      "elapsed_s": 4.27,
+      "provider_calls": 1,
+      "provider_tokens": 2822
+    },
+    {
+      "id": "base_15",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": true,
+          "reason": "expected_fields_match",
+          "sql": [
+            "SELECT vd.patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, STRING_AGG(DISTINCT vd.disease_type_name, %s ORDER BY vd.disease_type_name) AS disease_type_name FROM v_diagnosis_all AS vd JOIN patient_master AS pm ON vd.patient_id = pm.id WHERE ((pm.is_active = TRUE AND vd.stage = %s AND vd.system = %s AND vd.disease_type_name ILIKE %s) AND vd.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) GROUP BY vd.patient_id, patient_name ORDER BY patient_name, vd.patient_id LIMIT %s"
+          ]
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "v_diagnosis_all",
+          "patient_master"
+        ],
+        "reference_rows": 1,
+        "reference_columns": [
+          "patient_id",
+          "patient_name",
+          "disease_type_name"
+        ],
+        "sql_shapes": [
+          "SELECT vd.patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, STRING_AGG(DISTINCT vd.disease_type_name, %s ORDER BY vd.disease_type_name) AS disease_type_name FROM v_diagnosis_all AS vd JOIN patient_master AS pm ON vd.patient_id = pm.id WHERE pm.is_active = TRUE AND vd.stage = %s AND vd.system = %s AND vd.disease_type_name ILIKE %s GROUP BY vd.patient_id, patient_name ORDER BY patient_name, vd.patient_id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 3601,
+            "completion_tokens": 207,
+            "total_tokens": 3808,
+            "cost_usd": 0.009272,
+            "latency_ms": 3949
+          }
+        ],
+        "query_results": [
+          {
+            "query": 1,
+            "sql": "SELECT vd.patient_id, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, STRING_AGG(DISTINCT vd.disease_type_name, %s ORDER BY vd.disease_type_name) AS disease_type_name FROM v_diagnosis_all AS vd JOIN patient_master AS pm ON vd.patient_id = pm.id WHERE ((pm.is_active = TRUE AND vd.stage = %s AND vd.system = %s AND vd.disease_type_name ILIKE %s) AND vd.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) GROUP BY vd.patient_id, patient_name ORDER BY patient_name, vd.patient_id LIMIT %s",
+            "rows": 1,
+            "columns": [
+              "patient_id",
+              "patient_name",
+              "disease_type_name"
+            ],
+            "missing_columns": [],
+            "truncated": false
+          }
+        ],
+        "query_failures": [],
+        "returned_rows": 1
+      },
+      "elapsed_s": 4.66,
+      "provider_calls": 1,
+      "provider_tokens": 3808
+    },
+    {
+      "id": "base_21",
+      "configs": {
+        "5_oracle_full_context": {
+          "pass": false,
+          "reason": "incomplete_query_execution",
+          "sql": []
+        }
+      },
+      "generation": {
+        "status": "ok",
+        "prompt_tables": [
+          "dwc_baseline_surgical_history",
+          "rac_baseline_surgical_history"
+        ],
+        "reference_rows": 2,
+        "reference_columns": [
+          "patient_id"
+        ],
+        "sql_shapes": [
+          "SELECT sh.patient_id, sh.surgery_month, sh.surgery_year, sh.surgery_id, sh.organ, sh.indication, sh.surgical_outcome_id, sh.complications, sh.comment FROM dwc.dwc_baseline_surgical_history AS sh WHERE sh.is_active = TRUE ORDER BY sh.patient_id, sh.surgery_year DESC NULLS LAST, sh.surgery_month DESC NULLS LAST, sh.id",
+          "SELECT sh.patient_id, sh.surgery_month, sh.surgery_year, sh.surgery_id, sh.indication_id, sh.surgical_outcome_id, sh.complications, sh.comment FROM rac.rac_baseline_surgical_history AS sh WHERE sh.is_active = TRUE ORDER BY sh.patient_id, sh.surgery_year DESC NULLS LAST, sh.surgery_month DESC NULLS LAST, sh.id"
+        ],
+        "usage": [
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_version": "v3.13",
+            "prompt_tokens": 2861,
+            "completion_tokens": 340,
+            "total_tokens": 3201,
+            "cost_usd": 0.009122,
+            "latency_ms": 5370
+          }
+        ],
+        "query_results": [],
+        "query_failures": [
+          {
+            "query": 1,
+            "reason": "RepairExhausted"
+          },
+          {
+            "query": 2,
+            "reason": "RepairExhausted"
+          }
+        ],
+        "returned_rows": 0
+      },
+      "elapsed_s": 24.75,
+      "provider_calls": 7,
+      "provider_tokens": 9883
+    }
+  ],
+  "expected_ids": [
+    "base_06",
+    "base_04",
+    "base_05",
+    "base_07",
+    "base_02",
+    "base_12",
+    "base_08",
+    "base_16",
+    "base_19",
+    "base_21",
+    "base_22",
+    "base_15"
+  ],
+  "wall_s": 47.58
+}

@@ -9,6 +9,8 @@ import hashlib
 import json
 import re
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 
 import sqlglot
@@ -92,6 +94,7 @@ async def prune_schema_candidates(
     catalog_tables: dict[str, CatalogTable] | None = None,
     base_to_views: dict[str, list[str]] | None = None,
     required_tables: tuple[str, ...] = (),
+    focused_tables: set[str] | None = None,
 ) -> tuple[RetrievalResult, LLMCallMeta | None]:
     """Keep resolved sources and use retrieval evidence to rank optional context."""
     by_name = {entry.table.table_name: entry for entry in retrieval.tables}
@@ -104,7 +107,8 @@ async def prune_schema_candidates(
         if name in eligible_catalog
     ]
     ranked = sorted(
-        (name for name in by_name if name in eligible_catalog),
+        (name for name in by_name if name in eligible_catalog
+         and (focused_tables is None or name in focused_tables or name == patient_root)),
         key=lambda name: by_name[name].score,
         reverse=True,
     )
@@ -122,6 +126,10 @@ async def prune_schema_candidates(
     lookups = list(dict.fromkeys(
         fk.dst_table for fk in fks
         if fk.src_table in facts
+        and (
+            focused_tables is None or fk.dst_table in focused_tables or fk.dst_table in required
+            or fk.src_column in eligible_catalog[fk.src_table].display_columns
+        )
         and fk.src_column.lower() not in METADATA_FK_COLUMNS
         and fk.dst_table in eligible_catalog
         and eligible_catalog[fk.dst_table].kind in ("lookup", "master")
@@ -439,3 +447,57 @@ async def plan_complex_question(
         temperature=0.0,
         max_tokens=600,
     )
+
+
+@dataclass(frozen=True)
+class GenerationRequest:
+    standalone_question: str
+    built_prompt: BuiltPrompt
+    carried_filters: CarriedFilters
+    resolved_block: str | None
+    snapshot_version: str
+    raw_question: str
+    golden_examples: list[CatalogExample]
+    cache_scope: str
+    clarification_answers: dict[str, str]
+    clarification_question_ref: str
+    has_group_terms: bool
+    has_unresolved_values: bool
+
+
+async def generate_with_clarification_retry(
+    request: GenerationRequest,
+    generate: Callable[..., Awaitable[tuple[SQLGenerationResult, LLMCallMeta | None, bool]]],
+) -> tuple[SQLGenerationResult, list[LLMCallMeta]]:
+    params = {
+        "standalone_question": request.standalone_question,
+        "built_prompt": request.built_prompt,
+        "carried_filters": request.carried_filters,
+        "resolved_block": request.resolved_block,
+        "snapshot_version": request.snapshot_version,
+        "raw_question": request.raw_question,
+        "golden_examples": request.golden_examples,
+        "clarification_answers": request.clarification_answers,
+        "clarification_question_ref": request.clarification_question_ref,
+    }
+    result, meta, _ = await generate(**params, cache_scope=request.cache_scope)
+    usage = [meta] if meta else []
+    if result.status == "needs_clarification" and (
+        request.has_group_terms
+        or request.clarification_question_ref
+        or (not result.clarification_options and not request.has_unresolved_values)
+    ):
+        result, retry_meta, _ = await generate(
+            **params,
+            extra_instruction=(
+                "Make one final attempt using the user's complete request and the catalog. "
+                "Retain all requested conditions and their conjunction. Use the entire requested group. "
+                "Return SQL only when the catalog grounds all conditions. If a required mapping is missing, "
+                "return out_of_scope and name the specific unsupported concept in coverage_explanation. "
+                "Do not ask another question."
+            ),
+            use_cache=False,
+        )
+        if retry_meta:
+            usage.append(retry_meta)
+    return result, usage

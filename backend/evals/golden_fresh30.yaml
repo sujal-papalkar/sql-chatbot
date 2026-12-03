@@ -1,0 +1,192 @@
+[
+  {
+    "id": "fresh_01",
+    "category": "demographics",
+    "question": "RAC mein active patients ka total kitna hai?",
+    "expected_sql": "SELECT count(*) FROM public.v_patient_summary WHERE clinic_name='RAC'"
+  },
+  {
+    "id": "fresh_02",
+    "category": "demographics",
+    "question": "DWC मधील सक्रिय रुग्णांची संख्या किती आहे?",
+    "expected_sql": "SELECT count(*) FROM public.v_patient_summary WHERE clinic_name='DWC'"
+  },
+  {
+    "id": "fresh_03",
+    "category": "demographics",
+    "question": "For each clinic, count active patients whose city is documented.",
+    "expected_sql": "SELECT clinic_name,count(*) AS patient_count FROM public.v_patient_summary WHERE NULLIF(TRIM(city),'') IS NOT NULL GROUP BY clinic_name"
+  },
+  {
+    "id": "fresh_04",
+    "category": "demographics",
+    "question": "Show the clinic and city recorded for the active registration RCC-RAC-2026-001.",
+    "expected_sql": "SELECT clinic_name,city FROM public.v_patient_summary WHERE rcc_no='RCC-RAC-2026-001'"
+  },
+  {
+    "id": "fresh_05",
+    "category": "demographics",
+    "question": "How many active patients have no city documented, grouped by clinic?",
+    "expected_sql": "SELECT clinic_name,count(*) AS patient_count FROM public.v_patient_summary WHERE NULLIF(TRIM(city),'') IS NULL GROUP BY clinic_name"
+  },
+  {
+    "id": "fresh_06",
+    "category": "demographics",
+    "question": "Do any active patients have a city recorded as Synthetic-No-Match-691? If so, list their patient IDs.",
+    "expected_sql": "SELECT patient_id FROM public.v_patient_summary WHERE city='Synthetic-No-Match-691'",
+    "intentional_empty": true
+  },
+  {
+    "id": "fresh_07",
+    "category": "contacts",
+    "question": "How many active contact entries belong to active patients in DWC, counting entries separately?",
+    "expected_sql": "SELECT count(*) FROM public.patient_contact_master c JOIN public.patient_master p ON p.id=c.patient_id JOIN public.clinic_master m ON m.id=p.clinic_id WHERE c.is_active AND p.is_active AND m.clinic_name='DWC'"
+  },
+  {
+    "id": "fresh_08",
+    "category": "contacts",
+    "question": "Show the active contact record count for each clinic that has any, with the clinic name.",
+    "expected_sql": "SELECT m.clinic_name,count(*) AS contact_count FROM public.patient_contact_master c JOIN public.patient_master p ON p.id=c.patient_id JOIN public.clinic_master m ON m.id=p.clinic_id WHERE c.is_active AND p.is_active GROUP BY m.clinic_name"
+  },
+  {
+    "id": "fresh_09",
+    "category": "contacts",
+    "question": "Count active patients in each clinic who have no active contact entry.",
+    "expected_sql": "SELECT m.clinic_name,count(*) AS patient_count FROM public.patient_master p JOIN public.clinic_master m ON m.id=p.clinic_id WHERE p.is_active AND NOT EXISTS (SELECT 1 FROM public.patient_contact_master c WHERE c.patient_id=p.id AND c.is_active) GROUP BY m.clinic_name"
+  },
+  {
+    "id": "fresh_10",
+    "category": "comorbidity",
+    "question": "Count distinct active patients with a recorded diabetes comorbidity, separately for RAC and DWC.",
+    "expected_sql": "SELECT v.clinic_name,count(DISTINCT v.patient_id) AS patient_count FROM public.v_comorbidity_all v JOIN public.patient_master p ON p.id=v.patient_id WHERE p.is_active AND v.clinic_name IN ('RAC','DWC') AND v.comorbidity_name ILIKE '%diabetes%' GROUP BY v.clinic_name"
+  },
+  {
+    "id": "fresh_11",
+    "category": "comorbidity",
+    "question": "DWC में CKD comorbidity वाले सक्रिय मरीज़ कितने हैं?",
+    "expected_sql": "SELECT count(DISTINCT v.patient_id) FROM public.v_comorbidity_all v JOIN public.patient_master p ON p.id=v.patient_id WHERE p.is_active AND v.clinic_name='DWC' AND v.comorbidity_name ILIKE '%CKD%'"
+  },
+  {
+    "id": "fresh_12",
+    "category": "comorbidity",
+    "question": "List patient IDs of active RAC patients with no recorded diabetes comorbidity.",
+    "expected_sql": "SELECT p.patient_id FROM public.v_patient_summary p WHERE p.clinic_name='RAC' AND NOT EXISTS (SELECT 1 FROM public.v_comorbidity_all c WHERE c.patient_id=p.patient_id AND c.comorbidity_name ILIKE '%diabetes%')"
+  },
+  {
+    "id": "fresh_13",
+    "category": "comorbidity",
+    "question": "List patient IDs for recorded diabetes comorbidity in DWC AND clinic RAC simultaneously for the same record.",
+    "expected_sql": "SELECT patient_id FROM public.v_comorbidity_all WHERE clinic_name='DWC' AND clinic_name='RAC' AND comorbidity_name ILIKE '%diabetes%'",
+    "intentional_empty": true
+  },
+  {
+    "id": "fresh_14",
+    "category": "comorbidity",
+    "question": "How many distinct active patients have either recorded diabetes or CKD as a comorbidity?",
+    "expected_sql": "SELECT count(DISTINCT v.patient_id) FROM public.v_comorbidity_all v JOIN public.patient_master p ON p.id=v.patient_id WHERE p.is_active AND (v.comorbidity_name ILIKE '%diabetes%' OR v.comorbidity_name ILIKE '%CKD%')"
+  },
+  {
+    "id": "fresh_15",
+    "category": "comorbidity",
+    "question": "How many distinct active patients have both a recorded diabetes comorbidity and a recorded CKD comorbidity?",
+    "expected_sql": "SELECT count(*) FROM public.patient_master p WHERE p.is_active AND EXISTS (SELECT 1 FROM public.v_comorbidity_all v WHERE v.patient_id=p.id AND v.comorbidity_name ILIKE '%diabetes%') AND EXISTS (SELECT 1 FROM public.v_comorbidity_all v WHERE v.patient_id=p.id AND v.comorbidity_name ILIKE '%CKD%')"
+  },
+  {
+    "id": "fresh_16",
+    "category": "diagnosis",
+    "question": "Count active patients with a recorded baseline allopathic diagnosis of Carcinoma Breast.",
+    "expected_sql": "SELECT count(DISTINCT d.patient_id) FROM public.v_diagnosis_all d JOIN public.patient_master p ON p.id=d.patient_id WHERE p.is_active AND d.stage='baseline' AND d.system='allopathy' AND d.disease_type_name ILIKE '%Carcinoma Breast%'"
+  },
+  {
+    "id": "fresh_17",
+    "category": "diagnosis",
+    "question": "Show the diagnosis label and patient ID for recorded baseline Carcinoma Breast diagnoses in DWC.",
+    "expected_sql": "SELECT patient_id,disease_type_name FROM public.v_diagnosis_all WHERE clinic_name='DWC' AND stage='baseline' AND disease_type_name ILIKE '%Carcinoma Breast%'"
+  },
+  {
+    "id": "fresh_18",
+    "category": "diagnosis",
+    "question": "List patient IDs with a RAC baseline diagnosis explicitly named Carcinoma Breast.",
+    "expected_sql": "SELECT DISTINCT patient_id FROM public.v_diagnosis_all WHERE clinic_name='RAC' AND stage='baseline' AND disease_type_name ILIKE '%Carcinoma Breast%'",
+    "intentional_empty": true
+  },
+  {
+    "id": "fresh_19",
+    "category": "medication",
+    "question": "Count distinct active patients with Metformin recorded as a baseline medication.",
+    "expected_sql": "SELECT count(DISTINCT m.patient_id) FROM public.v_medication_all m JOIN public.patient_master p ON p.id=m.patient_id WHERE p.is_active AND m.generic_name ILIKE '%Metformin%'"
+  },
+  {
+    "id": "fresh_20",
+    "category": "medication",
+    "question": "Which patient IDs have a Metformin medication entry? Return the generic label alongside the ID.",
+    "expected_sql": "SELECT DISTINCT patient_id,generic_name FROM public.v_medication_all WHERE generic_name ILIKE '%Metformin%'"
+  },
+  {
+    "id": "fresh_21",
+    "category": "medication",
+    "question": "How many active DWC patients have both a recorded Metformin entry and a recorded CKD comorbidity?",
+    "expected_sql": "SELECT count(*) FROM public.v_patient_summary p WHERE p.clinic_name='DWC' AND EXISTS (SELECT 1 FROM public.v_medication_all m WHERE m.patient_id=p.patient_id AND m.generic_name ILIKE '%Metformin%') AND EXISTS (SELECT 1 FROM public.v_comorbidity_all c WHERE c.patient_id=p.patient_id AND c.comorbidity_name ILIKE '%CKD%')"
+  },
+  {
+    "id": "fresh_22",
+    "category": "treatment",
+    "question": "At each clinic with baseline chemo/radiation, return the clinic name and latest documented start date.",
+    "expected_sql": "SELECT clinic_name,max(start_date) AS latest_start_date FROM public.v_chemo_radiation_all WHERE stage='baseline' GROUP BY clinic_name"
+  },
+  {
+    "id": "fresh_23",
+    "category": "treatment",
+    "question": "How many baseline chemotherapy/radiation records started in January 2024, per clinic?",
+    "expected_sql": "SELECT clinic_name,count(*) AS record_count FROM public.v_chemo_radiation_all WHERE stage='baseline' AND start_date>=DATE '2024-01-01' AND start_date<DATE '2024-02-01' GROUP BY clinic_name"
+  },
+  {
+    "id": "fresh_24",
+    "category": "treatment",
+    "question": "List patient IDs with a baseline chemotherapy or radiation start in January 1900.",
+    "expected_sql": "SELECT patient_id FROM public.v_chemo_radiation_all WHERE stage='baseline' AND start_date>=DATE '1900-01-01' AND start_date<DATE '1900-02-01'",
+    "intentional_empty": true
+  },
+  {
+    "id": "fresh_25",
+    "category": "treatment",
+    "question": "How many baseline treatment rows have no start date in RAC?",
+    "expected_sql": "SELECT count(*) FROM public.v_chemo_radiation_all WHERE stage='baseline' AND clinic_name='RAC' AND start_date IS NULL"
+  },
+  {
+    "id": "fresh_26",
+    "category": "surgery",
+    "question": "Count baseline surgical history entries dated 2024 across both clinics, counting records rather than patients.",
+    "expected_sql": "SELECT count(*) FROM (SELECT id FROM rac.rac_baseline_surgical_history WHERE is_active AND surgery_year=2024 UNION ALL SELECT id FROM dwc.dwc_baseline_surgical_history WHERE is_active AND surgery_year=2024) AS s"
+  },
+  {
+    "id": "fresh_27",
+    "category": "surgery",
+    "question": "List the patient IDs and surgical years recorded at baseline in both RAC and DWC, preserving each record.",
+    "expected_sql": "SELECT patient_id,surgery_year FROM rac.rac_baseline_surgical_history WHERE is_active UNION ALL SELECT patient_id,surgery_year FROM dwc.dwc_baseline_surgical_history WHERE is_active"
+  },
+  {
+    "id": "fresh_28",
+    "category": "surgery",
+    "question": "RAC मध्येच किती?",
+    "expected_sql": "SELECT count(*) FROM rac.rac_baseline_surgical_history WHERE is_active AND surgery_year=2024",
+    "setup_questions": [
+      "Count baseline surgical history entries from 2024 across RAC and DWC."
+    ]
+  },
+  {
+    "id": "fresh_29",
+    "category": "cross_module",
+    "question": "Count distinct patients with BOTH an active baseline surgery record and a baseline chemotherapy/radiation record in the same clinic.",
+    "expected_sql": "SELECT count(DISTINCT s.patient_id) FROM (SELECT patient_id,clinic_id FROM rac.rac_baseline_surgical_history WHERE is_active UNION ALL SELECT patient_id,clinic_id FROM dwc.dwc_baseline_surgical_history WHERE is_active) s WHERE EXISTS (SELECT 1 FROM public.v_chemo_radiation_all c WHERE c.patient_id=s.patient_id AND c.clinic_id=s.clinic_id AND c.stage='baseline')"
+  },
+  {
+    "id": "fresh_30",
+    "category": "cross_module",
+    "question": "Keep the same baseline-treatment period, but give me only DWC's count.",
+    "expected_sql": "SELECT count(*) FROM public.v_chemo_radiation_all WHERE clinic_name='DWC' AND stage='baseline' AND start_date>=DATE '2024-01-01' AND start_date<DATE '2024-02-01'",
+    "setup_questions": [
+      "How many baseline chemo or radiation records started in January 2024 across both clinics?"
+    ]
+  }
+]

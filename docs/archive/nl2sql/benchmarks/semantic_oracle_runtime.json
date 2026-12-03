@@ -1,0 +1,178 @@
+{
+  "database": "rasayu_nlq_eval_44c9f79f",
+  "model": "gpt-6.2-sol",
+  "batch": "runtime",
+  "cases": [
+    {
+      "id": "base_06",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "elapsed_s": 11.07,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_04",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "elapsed_s": 18.71,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_05",
+      "pass": false,
+      "reason": "missing_expected_columns",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT pm.id AS patient_id, pm.rcc_no, pm.ed_no, pm.first_name, pm.middle_name, pm.last_name, pcm.contact_person, pcm.phone_type, pcm.isd_code, pcm.std_code, pcm.phone_number, pcm.for_communication FROM patient_contact_master AS pcm JOIN patient_master AS pm ON pcm.patient_id = pm.id WHERE (pcm.is_active = TRUE AND pm.is_active = TRUE AND NULLIF(TRIM(pcm.phone_number), %s) IS NOT NULL) AND pm.clinic_id IN (%s, %s) ORDER BY pm.id, pcm.id LIMIT %s"
+      ],
+      "rows": 1,
+      "elapsed_s": 8.43,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_02",
+      "pass": false,
+      "reason": "missing_expected_columns",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT ps.patient_id, ps.patient_name, ps.rcc_no, ps.gender, ps.birth_date, ps.age_years, ps.blood_group, ps.current_patient_status, ps.clinic_name, ps.marital_status FROM v_patient_summary AS ps WHERE (ps.is_active = TRUE AND ps.gender = %s) AND ps.clinic_id IN (%s, %s) ORDER BY ps.patient_name, ps.patient_id LIMIT %s"
+      ],
+      "rows": 3,
+      "elapsed_s": 9.94,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_12",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT DISTINCT ps.patient_id, ps.patient_name, ps.rcc_no, ps.clinic_name, ps.gender, ps.birth_date, ps.age_years, ps.blood_group, ps.current_patient_status, ps.marital_status FROM v_patient_summary AS ps JOIN patient_master AS pm ON ps.patient_id = pm.id WHERE ((ps.is_active = TRUE AND pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM v_comorbidity_all AS vca WHERE (pm.id = vca.patient_id AND vca.comorbidity_name ILIKE %s) AND vca.clinic_id IN (%s, %s))) AND ps.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) ORDER BY ps.patient_name, ps.patient_id, ps.rcc_no, ps.clinic_name, ps.gender, ps.birth_date, ps.age_years, ps.blood_group, ps.current_patient_status, ps.marital_status LIMIT %s"
+      ],
+      "rows": 4,
+      "elapsed_s": 13.6,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_07",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "response_status": "could_not_answer",
+      "reason_code": "repair_exhausted",
+      "sql": [],
+      "rows": 0,
+      "elapsed_s": 28.54,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_08",
+      "pass": false,
+      "reason": "missing_expected_columns",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT pm.id AS patient_id, pm.rcc_no, pm.ed_no, pm.first_name, pm.middle_name, pm.last_name, pm.age_in_years, pm.gender, pm.current_patient_status FROM patient_master AS pm WHERE (pm.is_active = TRUE AND EXISTS(SELECT %s FROM v_comorbidity_all AS vca WHERE (vca.patient_id = pm.id AND vca.comorbidity_name ILIKE %s) AND vca.clinic_id IN (%s, %s))) AND pm.clinic_id IN (%s, %s) ORDER BY pm.last_name, pm.first_name, pm.id LIMIT %s"
+      ],
+      "rows": 2,
+      "elapsed_s": 8.85,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_16",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "response_status": "could_not_answer",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "elapsed_s": 7.28,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_19",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "elapsed_s": 3.57,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_21",
+      "pass": false,
+      "reason": "row_count_mismatch: expected=2, got=1",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT sh.id AS surgical_history_id, pm.id AS patient_id, pm.rcc_no, pm.ed_no, CONCAT_WS(%s, pm.first_name, pm.middle_name, pm.last_name) AS patient_name, sm.name AS surgery_name, sh.organ, sh.surgery_month, sh.surgery_year, sh.indication, som.name AS surgical_outcome_name, sh.complications, sh.comment FROM dwc.dwc_baseline_surgical_history AS sh JOIN public.patient_master AS pm ON sh.patient_id = pm.id LEFT JOIN public.surgery_master AS sm ON (sh.surgery_id = sm.id AND sm.is_active = TRUE) AND sm.clinic_id IN (%s, %s) LEFT JOIN public.surgical_outcome_master AS som ON (sh.surgical_outcome_id = som.id AND som.is_active = TRUE) AND som.clinic_id IN (%s, %s) WHERE ((sh.is_active = TRUE AND pm.is_active = TRUE) AND sh.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) ORDER BY pm.id, sh.surgery_year DESC NULLS LAST, sh.surgery_month DESC NULLS LAST, sh.id LIMIT %s"
+      ],
+      "rows": 1,
+      "elapsed_s": 11.8,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_22",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT cr.patient_id, cr.clinic_name, cr.stage, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.cycle_no, cr.day, cr.start_date, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark FROM v_chemo_radiation_all AS cr WHERE cr.stage = %s AND cr.clinic_id IN (%s, %s) ORDER BY cr.clinic_name, cr.patient_id, cr.start_date, cr.cycle_no, cr.day, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark LIMIT %s"
+      ],
+      "rows": 2,
+      "elapsed_s": 12.08,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    },
+    {
+      "id": "base_15",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "response_status": "could_not_answer",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "elapsed_s": 12.62,
+      "provider_calls": 0,
+      "provider_tokens": 0
+    }
+  ],
+  "expected_ids": [
+    "base_06",
+    "base_04",
+    "base_05",
+    "base_07",
+    "base_02",
+    "base_12",
+    "base_08",
+    "base_16",
+    "base_19",
+    "base_21",
+    "base_22",
+    "base_15"
+  ],
+  "wall_s": 78.96
+}

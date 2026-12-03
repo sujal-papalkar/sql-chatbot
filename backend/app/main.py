@@ -14,7 +14,7 @@ from app.api import admin, chat, conversations, dev, feedback, files
 from app.catalog.builder import reconcile_catalog_schema_periodically, refresh_catalog_values_periodically
 from app.core.config import settings
 from app.core.db import check_pgvector_production, check_readonly_role_security, close_pool, get_pool
-from app.core.logging import configure_logging, get_request_id, set_request_id
+from app.core.logger import configure_logging, get_request_id, set_request_id
 
 configure_logging()
 _log = logging.getLogger("sql_chatbot.main")

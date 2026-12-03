@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app.api import admin
 from app.core.auth import CurrentUser
-from app.catalog.models import CatalogTable
+from app.catalog.models import CatalogColumn, CatalogTable
 
 
 @pytest.mark.asyncio
@@ -17,15 +17,17 @@ async def test_verify_feedback_reject_and_approve(monkeypatch):
     reviewer = CurrentUser(user_id="rev_1", role="super_admin", name="Reviewer")
 
     fake_conn = AsyncMock()
+    fake_conn.transaction = MagicMock()
     fake_conn.fetchrow = AsyncMock(
         return_value={
             "id": fb_id,
             "turn_id": turn_id,
+            "promoted_example_id": None,
             "standalone_question": "How many active patients are registered?",
             "generated_sql": "SELECT COUNT(DISTINCT id) AS total_count FROM public.patient_master WHERE is_active = TRUE",
         }
     )
-    fake_conn.fetchval = AsyncMock(return_value=None)
+    fake_conn.fetchval = AsyncMock(return_value=uuid.uuid4())
     fake_conn.execute = AsyncMock()
 
     fake_pool = MagicMock()
@@ -42,7 +44,8 @@ async def test_verify_feedback_reject_and_approve(monkeypatch):
 
     # Approve path with independent verification
     fake_cache = SimpleNamespace(
-        tables={"patient_master": CatalogTable(table_name="patient_master", schema_name="public")},
+        version="verified-test",
+        tables={"patient_master": CatalogTable(table_name="patient_master", schema_name="public", columns=[CatalogColumn(table_name="patient_master", column_name="id", data_type="integer"), CatalogColumn(table_name="patient_master", column_name="is_active", data_type="boolean")])},
         one_to_many_tables=set(),
         security_tables=set(),
         patient_root="patient_master",
@@ -61,6 +64,7 @@ async def test_verify_feedback_reject_and_approve(monkeypatch):
     )
     assert res_app["status"] == "approved"
     assert res_app["example_id"]
+    assert "verified_sql_regressions" in fake_conn.fetchval.await_args.args[0]
     monkeypatch.setattr(admin, "run_readonly_query", AsyncMock(side_effect=[
         (["total_count"], [{"total_count": 20}]), (["total_count"], [{"total_count": 19}]),
     ]))
@@ -78,6 +82,7 @@ async def test_verify_feedback_blocks_unsafe_sql(monkeypatch):
     reviewer = CurrentUser(user_id="rev_1", role="super_admin", name="Reviewer")
 
     fake_conn = AsyncMock()
+    fake_conn.transaction = MagicMock()
     fake_conn.fetchrow = AsyncMock(
         return_value={
             "id": fb_id,
@@ -101,3 +106,11 @@ async def test_verify_feedback_blocks_unsafe_sql(monkeypatch):
             fb_id, admin.FeedbackVerifyRequest(action="approve", reference_sql="SELECT COUNT(id) AS total_count FROM public.patient_master WHERE is_active"), reviewer=reviewer
         )
     assert exc.value.status_code == 422
+
+
+def test_feedback_equivalence_keeps_null_empty_case_and_value_types_distinct():
+    from app.learning.verification import result_multiset
+
+    distinct = [None, "", "Code", "code", 4, "4"]
+    assert len({tuple(result_multiset([{"value": value}])) for value in distinct}) == len(distinct)
+    assert result_multiset([{"value": 4}, {"value": 4}]) != result_multiset([{"value": 4}])

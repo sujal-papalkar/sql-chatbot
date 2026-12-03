@@ -81,4 +81,7 @@ class BuiltPrompt(BaseModel):
     schema_text: str
     token_count: int
     included_tables: list[str] = Field(default_factory=list)
+    included_columns: dict[str, list[str]] = Field(default_factory=dict)
+    included_relationships: list[str] = Field(default_factory=list)
+    reviewed_rule_tables: list[str] = Field(default_factory=list)
     dropped_for_budget: list[str] = Field(default_factory=list)

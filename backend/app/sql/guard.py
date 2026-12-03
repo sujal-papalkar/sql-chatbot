@@ -293,8 +293,9 @@ def _validate_semantic_sql(
     catalog_tables: dict[str, CatalogTable],
     alias_to_table: dict[str, str],
     catalog_fks: list[CatalogFK] | None = None,
+    patient_root: str | None = None,
 ) -> None:
-    """Fix 7: Reject bad joins (view->master, ILIKE in ON, metadata-only ON), raw FK ID projections, and invalid category literals."""
+    """Fix 7: Reject unverified view-to-lookup joins, ILIKE in ON, and unverified metadata joins, raw FK ID projections, and invalid category literals."""
     metadata_cols = {"hospital_id", "clinic_id", "created_by", "updated_by", "deleted_by", "physician_id", "user_id"}
     for sel in parsed.find_all(exp.Select):
         tbl_nodes = _direct_select_tables(sel)
@@ -321,33 +322,32 @@ def _validate_semantic_sql(
                     f"Do not use ILIKE/LIKE in JOIN ON for '{j_tbl}'; move text filters to WHERE."
                 )
 
-            # 7a. Reject view joined to a master/lookup table (views already expose resolved names)
-            if has_view and j_ct and j_ct.kind in ("lookup", "master"):
+            is_lookup = bool(j_ct and j_ct.kind in {"lookup", "master"})
+            verified_lookup = False
+            if is_lookup:
+                for term in _required_conjuncts(on_expr):
+                    if not isinstance(term, exp.EQ) or not all(isinstance(side, exp.Column) for side in (term.left, term.right)):
+                        continue
+                    for src, dst in ((term.left, term.right), (term.right, term.left)):
+                        verified_lookup |= any(
+                            fk.src_table == local_aliases.get(src.table.lower())
+                            and fk.dst_table == j_tbl == local_aliases.get(dst.table.lower())
+                            and fk.src_column == src.name.lower() and fk.dst_column == dst.name.lower()
+                            for fk in catalog_fks or []
+                        )
+            if has_view and is_lookup and j_tbl != patient_root and not verified_lookup:
                 raise SQLGuardError(
-                    f"Do not join unified view to lookup/master table '{j_tbl}'; filter the view's pre-joined columns directly."
+                    f"Do not join unified view to lookup/master table '{j_tbl}' without a declared foreign key. "
+                    "Use the view's columns if they already provide the requested value."
                 )
 
-            # Shared metadata values cannot connect two fact rows. A declared lookup FK is different.
+            # Shared metadata values cannot connect fact rows.
             on_cols = [c.name.lower() for c in on_expr.find_all(exp.Column)]
             metadata_only = on_cols and all(c in metadata_cols or c == "id" for c in on_cols) and any(
                 c in metadata_cols for c in on_cols
             )
-            if metadata_only:
-                verified = False
-                if j_ct and j_ct.kind in {"lookup", "master"}:
-                    for term in _required_conjuncts(on_expr):
-                        if not isinstance(term, exp.EQ) or not all(isinstance(side, exp.Column) for side in (term.left, term.right)):
-                            continue
-                        left, right = term.left, term.right
-                        for src, dst in ((left, right), (right, left)):
-                            verified |= any(
-                                fk.src_table == alias_to_table.get(src.table.lower())
-                                and fk.dst_table == j_tbl == alias_to_table.get(dst.table.lower())
-                                and fk.src_column == src.name.lower() and fk.dst_column == dst.name.lower()
-                                for fk in catalog_fks or []
-                            )
-                if not verified:
-                    raise SQLGuardError("A metadata-only join requires a verified foreign key to a lookup.")
+            if metadata_only and not verified_lookup:
+                raise SQLGuardError("A metadata-only join requires a verified foreign key to a lookup.")
 
     # 7d. Check string literals in WHERE against allowed_values when available
     for sel in parsed.find_all(exp.Select):
@@ -370,6 +370,10 @@ def _validate_semantic_sql(
                 continue
             col_meta = next((c for c in ct.columns if c.column_name.lower() == left.name.lower()), None)
             if not col_meta or not col_meta.allowed_values:
+                continue
+            # Only enforce allowed_values on closed category/clinic enums or exact '=' predicates,
+            # not ILIKE searches on open clinical labels (diseases, comorbidities, medicines, cities).
+            if isinstance(node, (exp.ILike, exp.Like)) and col_meta.role not in ("category", "clinic_ref"):
                 continue
             probe = raw_lit.strip("%_ ").lower()
             if not probe:
@@ -652,7 +656,10 @@ def validate_and_rewrite_sql(
 
     # Fix 7: Semantic guard before execution
     if catalog_tables:
-        _validate_semantic_sql(parsed, catalog_tables, alias_to_table, catalog_fks=catalog_fks)
+        _validate_semantic_sql(
+            parsed, catalog_tables, alias_to_table,
+            catalog_fks=catalog_fks, patient_root=patient_root,
+        )
         _reject_overlapping_fact_joins(parsed, catalog_tables, view_sources or {})
 
     # Enforce clinic scope across EVERY SELECT (top-level, UNION/INTERSECT/EXCEPT, CTE, subqueries)

@@ -1,0 +1,2006 @@
+{
+  "database": "rasayu_nlq_eval_44c9f79f",
+  "model": "gpt-6.2-sol",
+  "batch": "runtime_batch",
+  "cases": [
+    {
+      "id": "base_06",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "reference_fields_missing_from_prompt": null,
+      "reference_relationships_missing_from_prompt": null,
+      "reviewed_reference_rules_missing_from_prompt": null,
+      "reference_rows_by_clinic": null,
+      "returned_rows_by_clinic": null,
+      "reference_sources": [
+        "v_patient_summary"
+      ],
+      "reference_sources_missing_from_prompt": [
+        "v_patient_summary"
+      ],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "rcc_no",
+        "gender",
+        "blood_group",
+        "city",
+        "clinic_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 8793,
+          "patient_ms": 30
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2394,
+            "completion_tokens": 204,
+            "total_tokens": 2598
+          }
+        ],
+        "tokens": 2598,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 9.0,
+      "recorded_model_calls": 1,
+      "recorded_model_tokens": 2598
+    },
+    {
+      "id": "base_04",
+      "pass": false,
+      "reason": "empty_reference_cannot_verify_coverage",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": null,
+      "returned_rows_by_clinic": null,
+      "reference_sources": [
+        "v_patient_summary"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "rcc_no",
+        "city",
+        "clinic_name"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 456,
+          "intent_ms": 3761,
+          "patient_ms": 0,
+          "sql_gen_ms": 3074,
+          "retrieval_ms": 188
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2390,
+            "completion_tokens": 185,
+            "total_tokens": 2575
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 2647,
+            "completion_tokens": 169,
+            "total_tokens": 2816
+          }
+        ],
+        "tokens": 5391,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 394,
+          "columns": {
+            "v_patient_summary": [
+              "patient_id",
+              "clinic_name",
+              "marital_status",
+              "gender",
+              "current_patient_status",
+              "blood_group",
+              "birth_date",
+              "age_years",
+              "clinic_id",
+              "rcc_no",
+              "is_active",
+              "state",
+              "phone_number",
+              "patient_name",
+              "city"
+            ]
+          },
+          "relationships": [],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT ps.patient_id, ps.patient_name, ps.city, ps.gender, ps.birth_date, ps.age_years, ps.blood_group, ps.current_patient_status, ps.clinic_name, ps.marital_status, ps.rcc_no FROM v_patient_summary AS ps WHERE (ps.is_active = TRUE AND LOWER(TRIM(ps.city)) = %s) AND ps.clinic_id IN (%s, %s) ORDER BY ps.patient_name, ps.patient_id, ps.clinic_name LIMIT %s"
+      ],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 13.22,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 5391
+    },
+    {
+      "id": "base_05",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": {
+        "2": 1
+      },
+      "returned_rows_by_clinic": {
+        "2": 1
+      },
+      "reference_sources": [
+        "patient_contact_master",
+        "patient_master"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "phone_number"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 384,
+          "intent_ms": 3548,
+          "patient_ms": 0,
+          "sql_gen_ms": 3973,
+          "retrieval_ms": 30
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2392,
+            "completion_tokens": 169,
+            "total_tokens": 2561
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 3542,
+            "completion_tokens": 206,
+            "total_tokens": 3748
+          }
+        ],
+        "tokens": 6309,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_contact_master",
+              "row_count": 1
+            },
+            {
+              "table": "patient_email_contact_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.5718396855478346
+        },
+        "prompt_context": {
+          "tables": [
+            "patient_contact_master",
+            "patient_email_contact_master",
+            "patient_master"
+          ],
+          "tokens": 1265,
+          "columns": {
+            "patient_master": [
+              "id",
+              "transfer_from_clinic_id",
+              "patient_status_id",
+              "marital_status_id",
+              "consent_taken_by_physician_id",
+              "clinic_id",
+              "title_id",
+              "status_of_insurance",
+              "race_id",
+              "occupation_id",
+              "nationality_id",
+              "lead_id",
+              "id_proof_id",
+              "enquiry_id",
+              "economic_class_id",
+              "annual_family_income_id",
+              "date_of_registration",
+              "date_of_lead",
+              "date_of_initial_diagnosis",
+              "date_of_history",
+              "date_of_enquiry",
+              "date_of_death",
+              "gender",
+              "current_patient_status",
+              "current_occupation_status",
+              "blood_group",
+              "protocol_email_sent_on",
+              "consent_taken_date",
+              "case_summary_pdf_generated_date_v2",
+              "case_summary_pdf_generated_date",
+              "birth_date",
+              "age_in_years",
+              "awareness_of_disease",
+              "rh_factor",
+              "rcc_no",
+              "rac_occupation",
+              "language_preference",
+              "is_last_month_notification_sent",
+              "is_application_picked",
+              "faq_listened",
+              "ed_no",
+              "is_active",
+              "updated_on",
+              "updated_by",
+              "patient_contact_availability",
+              "created_on",
+              "created_by",
+              "phone_number_not_available",
+              "phone_number",
+              "patient_email_availability",
+              "not_willing_to_give_phone_number",
+              "not_willing_to_give_email_id",
+              "middle_name",
+              "last_name",
+              "first_name",
+              "email_not_available"
+            ],
+            "patient_contact_master": [
+              "contact_person",
+              "id",
+              "patient_id",
+              "std_code",
+              "isd_code",
+              "for_communication",
+              "is_active",
+              "updated_on",
+              "updated_by",
+              "created_on",
+              "created_by",
+              "phone_type",
+              "phone_number"
+            ],
+            "patient_email_contact_master": [
+              "id",
+              "patient_id",
+              "for_communication",
+              "is_active",
+              "updated_on",
+              "updated_by",
+              "created_on",
+              "created_by",
+              "contact_person",
+              "email"
+            ]
+          },
+          "relationships": [
+            "JOIN `patient_master` (pm) ON `patient_contact_master`.patient_id = `patient_master`.id [at most one target per source row from patient_contact_master]",
+            "JOIN `patient_email_contact_master` (pecm) ON `patient_master`.id = `patient_email_contact_master`.patient_id [can multiply patient_master rows]"
+          ],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, pcm.contact_person, pcm.phone_type, pcm.isd_code, pcm.std_code, pcm.phone_number, pcm.for_communication FROM public.patient_contact_master AS pcm JOIN public.patient_master AS pm ON pcm.patient_id = pm.id WHERE (pcm.is_active = TRUE AND pm.is_active = TRUE AND NULLIF(TRIM(pcm.phone_number), %s) IS NOT NULL) AND pm.clinic_id IN (%s, %s) ORDER BY patient_name, pm.id, pcm.id LIMIT %s"
+      ],
+      "rows": 1,
+      "reference_rows": 1,
+      "elapsed_s": 8.12,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6309
+    },
+    {
+      "id": "base_02",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": {
+        "2": 3
+      },
+      "returned_rows_by_clinic": {
+        "2": 3
+      },
+      "reference_sources": [
+        "v_patient_summary"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "rcc_no",
+        "gender",
+        "city",
+        "clinic_name"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 330,
+          "intent_ms": 4955,
+          "patient_ms": 0,
+          "sql_gen_ms": 3025,
+          "retrieval_ms": 32
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2387,
+            "completion_tokens": 173,
+            "total_tokens": 2560
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 3423,
+            "completion_tokens": 157,
+            "total_tokens": 3580
+          }
+        ],
+        "tokens": 6140,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.6565934052438267
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary",
+            "patient_master"
+          ],
+          "tokens": 1155,
+          "columns": {
+            "patient_master": [
+              "id",
+              "transfer_from_clinic_id",
+              "patient_status_id",
+              "marital_status_id",
+              "consent_taken_by_physician_id",
+              "clinic_id",
+              "title_id",
+              "race_id",
+              "occupation_id",
+              "nationality_id",
+              "lead_id",
+              "id_proof_id",
+              "enquiry_id",
+              "economic_class_id",
+              "annual_family_income_id",
+              "status_of_insurance",
+              "gender",
+              "current_patient_status",
+              "current_occupation_status",
+              "blood_group",
+              "protocol_email_sent_on",
+              "date_of_registration",
+              "date_of_lead",
+              "date_of_initial_diagnosis",
+              "date_of_history",
+              "date_of_enquiry",
+              "date_of_death",
+              "consent_taken_date",
+              "case_summary_pdf_generated_date_v2",
+              "case_summary_pdf_generated_date",
+              "birth_date",
+              "age_in_years",
+              "rh_factor",
+              "rcc_no",
+              "rac_occupation",
+              "language_preference",
+              "is_last_month_notification_sent",
+              "is_application_picked",
+              "faq_listened",
+              "ed_no",
+              "awareness_of_disease",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by",
+              "phone_number_not_available",
+              "phone_number",
+              "patient_email_availability",
+              "patient_contact_availability",
+              "not_willing_to_give_phone_number",
+              "not_willing_to_give_email_id",
+              "middle_name",
+              "last_name",
+              "first_name",
+              "email_not_available"
+            ],
+            "v_patient_summary": [
+              "gender",
+              "patient_id",
+              "clinic_name",
+              "marital_status",
+              "current_patient_status",
+              "blood_group",
+              "birth_date",
+              "age_years",
+              "clinic_id",
+              "rcc_no",
+              "is_active",
+              "state",
+              "phone_number",
+              "patient_name",
+              "city"
+            ]
+          },
+          "relationships": [
+            "JOIN `patient_master` (pm) ON `v_patient_summary`.patient_id = `patient_master`.id [at most one target per source row from v_patient_summary]"
+          ],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT ps.patient_id, ps.patient_name, ps.rcc_no, ps.gender, ps.birth_date, ps.age_years, ps.blood_group, ps.current_patient_status, ps.clinic_name, ps.marital_status, ps.city FROM v_patient_summary AS ps WHERE (ps.is_active = TRUE AND ps.gender = %s) AND ps.clinic_id IN (%s, %s) ORDER BY ps.patient_name, ps.patient_id LIMIT %s"
+      ],
+      "rows": 3,
+      "reference_rows": 3,
+      "elapsed_s": 9.04,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6140
+    },
+    {
+      "id": "base_12",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": {
+        "1": 2,
+        "2": 2
+      },
+      "returned_rows_by_clinic": {
+        "1": 2,
+        "2": 2
+      },
+      "reference_sources": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 1199,
+          "intent_ms": 3477,
+          "patient_ms": 0,
+          "sql_gen_ms": 5074,
+          "retrieval_ms": 51
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2389,
+            "completion_tokens": 181,
+            "total_tokens": 2570
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 5224,
+            "completion_tokens": 329,
+            "total_tokens": 5553
+          },
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 3409,
+            "completion_tokens": 10,
+            "total_tokens": 3419
+          }
+        ],
+        "tokens": 11542,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "v_visit_all",
+              "row_count": 6
+            },
+            {
+              "table": "v_scheduled_follow_up",
+              "row_count": 2
+            },
+            {
+              "table": "v_latest_visit",
+              "row_count": 4
+            },
+            {
+              "table": "v_diagnosis_all",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.5451663588499601
+        },
+        "prompt_context": {
+          "tables": [
+            "v_comorbidity_all",
+            "comorbidity_master",
+            "dwc_baseline_comorbidities",
+            "v_visit_all",
+            "v_scheduled_follow_up",
+            "v_patient_summary",
+            "v_latest_visit",
+            "v_diagnosis_all",
+            "comorbidity_complication_master",
+            "patient_master"
+          ],
+          "tokens": 2935,
+          "columns": {
+            "v_visit_all": [
+              "visit_id",
+              "patient_id",
+              "clinic_name",
+              "visit_type",
+              "visit_date",
+              "clinic_id",
+              "visit_no",
+              "mode_of_consultation"
+            ],
+            "patient_master": [
+              "id",
+              "transfer_from_clinic_id",
+              "patient_status_id",
+              "marital_status_id",
+              "consent_taken_by_physician_id",
+              "clinic_id",
+              "title_id",
+              "race_id",
+              "occupation_id",
+              "nationality_id",
+              "lead_id",
+              "id_proof_id",
+              "enquiry_id",
+              "economic_class_id",
+              "annual_family_income_id",
+              "status_of_insurance",
+              "gender",
+              "current_patient_status",
+              "current_occupation_status",
+              "blood_group",
+              "protocol_email_sent_on",
+              "date_of_registration",
+              "date_of_lead",
+              "date_of_initial_diagnosis",
+              "date_of_history",
+              "date_of_enquiry",
+              "date_of_death",
+              "consent_taken_date",
+              "case_summary_pdf_generated_date_v2",
+              "case_summary_pdf_generated_date",
+              "birth_date",
+              "age_in_years",
+              "rh_factor",
+              "rcc_no",
+              "rac_occupation",
+              "language_preference",
+              "is_last_month_notification_sent",
+              "is_application_picked",
+              "faq_listened",
+              "ed_no",
+              "awareness_of_disease",
+              "is_active",
+              "updated_on",
+              "updated_by",
+              "created_on",
+              "created_by",
+              "phone_number_not_available",
+              "phone_number",
+              "patient_email_availability",
+              "patient_contact_availability",
+              "not_willing_to_give_phone_number",
+              "not_willing_to_give_email_id",
+              "middle_name",
+              "last_name",
+              "first_name",
+              "email_not_available"
+            ],
+            "v_latest_visit": [
+              "visit_id",
+              "patient_id",
+              "clinic_name",
+              "visit_type",
+              "visit_date",
+              "clinic_id",
+              "visit_no",
+              "mode_of_consultation"
+            ],
+            "v_diagnosis_all": [
+              "patient_id",
+              "upadhatu_drushti_name",
+              "srotas_drushti_name",
+              "remarks",
+              "oja_vikriti_name",
+              "mala_drushti_name",
+              "dosha_drushti_name",
+              "disease_type_name",
+              "disease_subtype_name",
+              "disease_stage_name",
+              "disease_group_name",
+              "disease_grading_name",
+              "dhatu_drushti_name",
+              "clinic_name",
+              "ayurvedic_nidan_name",
+              "avayava_drushti_name",
+              "avastha_name",
+              "agni_vikriti_name",
+              "system",
+              "stage",
+              "record_date",
+              "diagnosis_year",
+              "clinic_id"
+            ],
+            "v_comorbidity_all": [
+              "patient_id",
+              "complication_name",
+              "comorbidity_name",
+              "comment",
+              "clinic_name",
+              "stage",
+              "year_of_diagnosis",
+              "month_of_diagnosis",
+              "clinic_id",
+              "duration_at_baseline"
+            ],
+            "v_patient_summary": [
+              "patient_id",
+              "clinic_name",
+              "marital_status",
+              "gender",
+              "current_patient_status",
+              "blood_group",
+              "birth_date",
+              "age_years",
+              "clinic_id",
+              "rcc_no",
+              "is_active",
+              "state",
+              "phone_number",
+              "patient_name",
+              "city"
+            ],
+            "comorbidity_master": [
+              "id",
+              "hospital_id",
+              "clinic_id",
+              "name",
+              "description",
+              "is_active",
+              "updated_on",
+              "updated_by",
+              "created_on",
+              "created_by"
+            ],
+            "v_scheduled_follow_up": [
+              "visit_id",
+              "schedule_id",
+              "patient_id",
+              "clinic_name",
+              "scheduled_date",
+              "clinic_id",
+              "schedule_source"
+            ],
+            "dwc_baseline_comorbidities": [
+              "id",
+              "updated_by",
+              "patient_id",
+              "hospital_id",
+              "created_by",
+              "complications_id",
+              "comorbidity_id",
+              "clinic_id",
+              "comment",
+              "year_of_diagnosis",
+              "month_of_diagnosis",
+              "duration_at_baseline",
+              "current_duration",
+              "is_active",
+              "updated_on",
+              "created_on"
+            ],
+            "comorbidity_complication_master": [
+              "id",
+              "hospital_id",
+              "clinic_id",
+              "name",
+              "description",
+              "is_active",
+              "updated_on",
+              "updated_by",
+              "created_on",
+              "created_by"
+            ]
+          },
+          "relationships": [
+            "JOIN `patient_master` (pm) ON `v_patient_summary`.patient_id = `patient_master`.id [at most one target per source row from v_patient_summary]",
+            "JOIN `v_comorbidity_all` (vca) ON `patient_master`.id = `v_comorbidity_all`.patient_id [can multiply patient_master rows]",
+            "JOIN `dwc_baseline_comorbidities` (dbc) ON `patient_master`.id = `dwc_baseline_comorbidities`.patient_id [can multiply patient_master rows]",
+            "JOIN `comorbidity_master` (cm) ON `dwc_baseline_comorbidities`.comorbidity_id = `comorbidity_master`.id [at most one target per source row from dwc_baseline_comorbidities]",
+            "JOIN `v_visit_all` (vva) ON `patient_master`.id = `v_visit_all`.patient_id [can multiply patient_master rows]",
+            "JOIN `v_scheduled_follow_up` (vsfu) ON `patient_master`.id = `v_scheduled_follow_up`.patient_id [can multiply patient_master rows]",
+            "JOIN `v_latest_visit` (vlv) ON `patient_master`.id = `v_latest_visit`.patient_id [can multiply patient_master rows]",
+            "JOIN `v_diagnosis_all` (vda) ON `patient_master`.id = `v_diagnosis_all`.patient_id [can multiply patient_master rows]",
+            "JOIN `comorbidity_complication_master` (ccm) ON `dwc_baseline_comorbidities`.complications_id = `comorbidity_complication_master`.id [at most one target per source row from dwc_baseline_comorbidities]"
+          ],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT ps.patient_id, ps.patient_name, ps.rcc_no, ps.city, ps.clinic_name, ps.gender, ps.birth_date, ps.age_years, ps.blood_group, ps.current_patient_status, ps.marital_status FROM v_patient_summary AS ps JOIN patient_master AS pm ON ps.patient_id = pm.id WHERE ((ps.is_active = TRUE AND pm.is_active = TRUE AND NOT EXISTS(SELECT %s FROM v_comorbidity_all AS vca WHERE (pm.id = vca.patient_id AND vca.comorbidity_name ILIKE %s) AND vca.clinic_id IN (%s, %s))) AND ps.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s) ORDER BY ps.patient_name, ps.patient_id LIMIT %s"
+      ],
+      "rows": 4,
+      "reference_rows": 4,
+      "elapsed_s": 10.5,
+      "recorded_model_calls": 3,
+      "recorded_model_tokens": 11542
+    },
+    {
+      "id": "base_07",
+      "pass": false,
+      "reason": "could_not_answer:repair_exhausted",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": null,
+      "returned_rows_by_clinic": null,
+      "reference_sources": [
+        "dwc_baseline_personal_medical_details",
+        "patient_master"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3702,
+          "patient_ms": 0,
+          "sql_gen_ms": 5554,
+          "retrieval_ms": 63
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2389,
+            "completion_tokens": 156,
+            "total_tokens": 2545
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 3870,
+            "completion_tokens": 364,
+            "total_tokens": 4234
+          }
+        ],
+        "tokens": 6779,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "dwc_baseline_personal_medical_details",
+              "row_count": 0
+            },
+            {
+              "table": "rac_baseline_personal_medical_details",
+              "row_count": 0
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.7625966478127756
+        },
+        "prompt_context": {
+          "tables": [
+            "dwc_baseline_personal_medical_details",
+            "rac_baseline_personal_medical_details",
+            "patient_master"
+          ],
+          "tokens": 1575,
+          "columns": {
+            "patient_master": [
+              "id",
+              "transfer_from_clinic_id",
+              "patient_status_id",
+              "marital_status_id",
+              "consent_taken_by_physician_id",
+              "clinic_id",
+              "title_id",
+              "race_id",
+              "occupation_id",
+              "nationality_id",
+              "lead_id",
+              "id_proof_id",
+              "enquiry_id",
+              "economic_class_id",
+              "annual_family_income_id",
+              "status_of_insurance",
+              "gender",
+              "current_patient_status",
+              "current_occupation_status",
+              "blood_group",
+              "protocol_email_sent_on",
+              "date_of_registration",
+              "date_of_lead",
+              "date_of_initial_diagnosis",
+              "date_of_history",
+              "date_of_enquiry",
+              "date_of_death",
+              "consent_taken_date",
+              "case_summary_pdf_generated_date_v2",
+              "case_summary_pdf_generated_date",
+              "birth_date",
+              "age_in_years",
+              "rh_factor",
+              "rcc_no",
+              "rac_occupation",
+              "language_preference",
+              "is_last_month_notification_sent",
+              "is_application_picked",
+              "faq_listened",
+              "ed_no",
+              "awareness_of_disease",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by",
+              "phone_number_not_available",
+              "phone_number",
+              "patient_email_availability",
+              "patient_contact_availability",
+              "not_willing_to_give_phone_number",
+              "not_willing_to_give_email_id",
+              "middle_name",
+              "last_name",
+              "first_name",
+              "email_not_available"
+            ],
+            "dwc_baseline_personal_medical_details": [
+              "id",
+              "updated_by",
+              "patient_id",
+              "marital_status_id",
+              "hospital_id",
+              "created_by",
+              "consanguineous_id",
+              "clinic_id",
+              "allergy_type_id",
+              "allergy_reason_id",
+              "remark",
+              "marital_remark",
+              "allergy_remark",
+              "updated_on",
+              "is_active",
+              "created_on"
+            ],
+            "rac_baseline_personal_medical_details": [
+              "id",
+              "patient_id",
+              "marital_status_id",
+              "hospital_id",
+              "consanguineous_id",
+              "clinic_id",
+              "allergy_type_id",
+              "allergy_reason_id",
+              "remark",
+              "allergy_remark",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by"
+            ]
+          },
+          "relationships": [
+            "JOIN `patient_master` (pm) ON `dwc_baseline_personal_medical_details`.patient_id = `patient_master`.id [at most one target per source row from dwc_baseline_personal_medical_details]",
+            "JOIN `rac_baseline_personal_medical_details` (rbpmd) ON `patient_master`.id = `rac_baseline_personal_medical_details`.patient_id [can multiply patient_master rows]"
+          ],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": "repair_exhausted"
+      },
+      "response_status": "could_not_answer",
+      "reason_code": "repair_exhausted",
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 30.8,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6779
+    },
+    {
+      "id": "base_08",
+      "pass": false,
+      "reason": "missing_expected_columns",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": {
+        "1": 1,
+        "2": 1
+      },
+      "returned_rows_by_clinic": {
+        "1": 1,
+        "2": 1
+      },
+      "reference_sources": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "comorbidity_name"
+      ],
+      "missing_columns_by_result": [
+        [
+          "comorbidity_name"
+        ]
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 431,
+          "intent_ms": 3427,
+          "patient_ms": 0,
+          "sql_gen_ms": 3992,
+          "retrieval_ms": 31
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2387,
+            "completion_tokens": 177,
+            "total_tokens": 2564
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 4098,
+            "completion_tokens": 248,
+            "total_tokens": 4346
+          }
+        ],
+        "tokens": 6910,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "patient_master",
+              "row_count": 6
+            },
+            {
+              "table": "comorbidity_master",
+              "row_count": 3
+            },
+            {
+              "table": "v_comorbidity_all",
+              "row_count": 6
+            },
+            {
+              "table": "dwc_baseline_comorbidities",
+              "row_count": 3
+            },
+            {
+              "table": "comorbidity_complication_master",
+              "row_count": 0
+            }
+          ],
+          "confidence": 0.5
+        },
+        "prompt_context": {
+          "tables": [
+            "comorbidity_master",
+            "v_comorbidity_all",
+            "dwc_baseline_comorbidities",
+            "patient_master",
+            "comorbidity_complication_master"
+          ],
+          "tokens": 1808,
+          "columns": {
+            "patient_master": [
+              "id",
+              "transfer_from_clinic_id",
+              "patient_status_id",
+              "marital_status_id",
+              "consent_taken_by_physician_id",
+              "clinic_id",
+              "title_id",
+              "race_id",
+              "occupation_id",
+              "nationality_id",
+              "lead_id",
+              "id_proof_id",
+              "enquiry_id",
+              "economic_class_id",
+              "annual_family_income_id",
+              "status_of_insurance",
+              "gender",
+              "current_patient_status",
+              "current_occupation_status",
+              "blood_group",
+              "protocol_email_sent_on",
+              "date_of_registration",
+              "date_of_lead",
+              "date_of_initial_diagnosis",
+              "date_of_history",
+              "date_of_enquiry",
+              "date_of_death",
+              "consent_taken_date",
+              "case_summary_pdf_generated_date_v2",
+              "case_summary_pdf_generated_date",
+              "birth_date",
+              "age_in_years",
+              "rh_factor",
+              "rcc_no",
+              "rac_occupation",
+              "language_preference",
+              "is_last_month_notification_sent",
+              "is_application_picked",
+              "faq_listened",
+              "ed_no",
+              "awareness_of_disease",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by",
+              "phone_number_not_available",
+              "phone_number",
+              "patient_email_availability",
+              "patient_contact_availability",
+              "not_willing_to_give_phone_number",
+              "not_willing_to_give_email_id",
+              "middle_name",
+              "last_name",
+              "first_name",
+              "email_not_available"
+            ],
+            "v_comorbidity_all": [
+              "patient_id",
+              "complication_name",
+              "comorbidity_name",
+              "comment",
+              "clinic_name",
+              "stage",
+              "year_of_diagnosis",
+              "month_of_diagnosis",
+              "clinic_id",
+              "duration_at_baseline"
+            ],
+            "comorbidity_master": [
+              "id",
+              "hospital_id",
+              "clinic_id",
+              "name",
+              "description",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by"
+            ],
+            "dwc_baseline_comorbidities": [
+              "id",
+              "updated_by",
+              "patient_id",
+              "hospital_id",
+              "created_by",
+              "complications_id",
+              "comorbidity_id",
+              "clinic_id",
+              "comment",
+              "year_of_diagnosis",
+              "month_of_diagnosis",
+              "duration_at_baseline",
+              "current_duration",
+              "updated_on",
+              "is_active",
+              "created_on"
+            ],
+            "comorbidity_complication_master": [
+              "id",
+              "hospital_id",
+              "clinic_id",
+              "name",
+              "description",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by"
+            ]
+          },
+          "relationships": [
+            "JOIN `dwc_baseline_comorbidities` (dbc) ON `patient_master`.id = `dwc_baseline_comorbidities`.patient_id [can multiply patient_master rows]",
+            "JOIN `comorbidity_master` (cm) ON `dwc_baseline_comorbidities`.comorbidity_id = `comorbidity_master`.id [at most one target per source row from dwc_baseline_comorbidities]",
+            "JOIN `v_comorbidity_all` (vca) ON `patient_master`.id = `v_comorbidity_all`.patient_id [can multiply patient_master rows]",
+            "JOIN `comorbidity_complication_master` (ccm) ON `dwc_baseline_comorbidities`.complications_id = `comorbidity_complication_master`.id [at most one target per source row from dwc_baseline_comorbidities]"
+          ],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "WITH diabetes_patients AS (SELECT vca.patient_id, STRING_AGG(DISTINCT vca.comorbidity_name, %s ORDER BY vca.comorbidity_name) AS matching_comorbidities FROM v_comorbidity_all AS vca WHERE vca.comorbidity_name ILIKE %s AND vca.clinic_id IN (%s, %s) GROUP BY vca.patient_id) SELECT pm.id AS patient_id, CONCAT_WS(%s, NULLIF(TRIM(pm.first_name), %s), NULLIF(TRIM(pm.middle_name), %s), NULLIF(TRIM(pm.last_name), %s)) AS patient_name, pm.rcc_no, pm.ed_no, dp.matching_comorbidities FROM diabetes_patients AS dp JOIN patient_master AS pm ON pm.id = dp.patient_id WHERE pm.is_active = TRUE AND pm.clinic_id IN (%s, %s) ORDER BY patient_name, pm.id LIMIT %s"
+      ],
+      "rows": 2,
+      "reference_rows": 2,
+      "elapsed_s": 8.97,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6910
+    },
+    {
+      "id": "base_19",
+      "pass": false,
+      "reason": "no_executed_queries",
+      "reference_fields_missing_from_prompt": null,
+      "reference_relationships_missing_from_prompt": null,
+      "reviewed_reference_rules_missing_from_prompt": null,
+      "reference_rows_by_clinic": null,
+      "returned_rows_by_clinic": null,
+      "reference_sources": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "reference_sources_missing_from_prompt": [
+        "patient_master",
+        "v_comorbidity_all"
+      ],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "clinic_name",
+        "comorbidity_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 4093,
+          "patient_ms": 13
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2394,
+            "completion_tokens": 204,
+            "total_tokens": 2598
+          }
+        ],
+        "tokens": 2598,
+        "retrieval": {
+          "tables": [],
+          "confidence": null
+        },
+        "prompt_context": {},
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 4.18,
+      "recorded_model_calls": 1,
+      "recorded_model_tokens": 2598
+    },
+    {
+      "id": "base_16",
+      "pass": false,
+      "reason": "could_not_answer:None",
+      "reference_fields_missing_from_prompt": [
+        [
+          "patient_master",
+          "first_name"
+        ],
+        [
+          "patient_master",
+          "id"
+        ],
+        [
+          "patient_master",
+          "is_active"
+        ],
+        [
+          "patient_master",
+          "last_name"
+        ],
+        [
+          "v_medication_all",
+          "generic_name"
+        ],
+        [
+          "v_medication_all",
+          "patient_id"
+        ]
+      ],
+      "reference_relationships_missing_from_prompt": [
+        [
+          "v_medication_all",
+          "patient_id",
+          "patient_master",
+          "id"
+        ]
+      ],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": null,
+      "returned_rows_by_clinic": null,
+      "reference_sources": [
+        "patient_master",
+        "v_medication_all"
+      ],
+      "reference_sources_missing_from_prompt": [
+        "patient_master",
+        "v_medication_all"
+      ],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "generic_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3758,
+          "patient_ms": 0,
+          "retrieval_ms": 28
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2392,
+            "completion_tokens": 179,
+            "total_tokens": 2571
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 2648,
+            "completion_tokens": 73,
+            "total_tokens": 2721
+          }
+        ],
+        "tokens": 5292,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 397,
+          "columns": {
+            "v_patient_summary": [
+              "patient_id",
+              "clinic_name",
+              "marital_status",
+              "gender",
+              "current_patient_status",
+              "blood_group",
+              "birth_date",
+              "age_years",
+              "clinic_id",
+              "rcc_no",
+              "is_active",
+              "state",
+              "phone_number",
+              "patient_name",
+              "city"
+            ]
+          },
+          "relationships": [],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "could_not_answer",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 6.71,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 5292
+    },
+    {
+      "id": "base_22",
+      "pass": true,
+      "reason": "expected_fields_match",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": {
+        "1": 1,
+        "2": 1
+      },
+      "returned_rows_by_clinic": {
+        "1": 1,
+        "2": 1
+      },
+      "reference_sources": [
+        "v_chemo_radiation_all"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id",
+        "clinic_name",
+        "chemo_radiation_type",
+        "drug_regimen_name",
+        "start_date"
+      ],
+      "missing_columns_by_result": [
+        []
+      ],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "exec_ms": 487,
+          "intent_ms": 4859,
+          "patient_ms": 0,
+          "sql_gen_ms": 3792,
+          "retrieval_ms": 36
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2389,
+            "completion_tokens": 214,
+            "total_tokens": 2603
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 3900,
+            "completion_tokens": 229,
+            "total_tokens": 4129
+          }
+        ],
+        "tokens": 6732,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_chemo_radiation_all",
+              "row_count": 2
+            },
+            {
+              "table": "dwc_baseline_chemo_radiation",
+              "row_count": 1
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.7921066525871172
+        },
+        "prompt_context": {
+          "tables": [
+            "v_chemo_radiation_all",
+            "dwc_baseline_chemo_radiation",
+            "patient_master"
+          ],
+          "tokens": 1626,
+          "columns": {
+            "patient_master": [
+              "id",
+              "transfer_from_clinic_id",
+              "patient_status_id",
+              "marital_status_id",
+              "consent_taken_by_physician_id",
+              "clinic_id",
+              "title_id",
+              "race_id",
+              "occupation_id",
+              "nationality_id",
+              "lead_id",
+              "id_proof_id",
+              "enquiry_id",
+              "economic_class_id",
+              "annual_family_income_id",
+              "status_of_insurance",
+              "gender",
+              "current_patient_status",
+              "current_occupation_status",
+              "blood_group",
+              "protocol_email_sent_on",
+              "date_of_registration",
+              "date_of_lead",
+              "date_of_initial_diagnosis",
+              "date_of_history",
+              "date_of_enquiry",
+              "date_of_death",
+              "consent_taken_date",
+              "case_summary_pdf_generated_date_v2",
+              "case_summary_pdf_generated_date",
+              "birth_date",
+              "age_in_years",
+              "rh_factor",
+              "rcc_no",
+              "rac_occupation",
+              "language_preference",
+              "is_last_month_notification_sent",
+              "is_application_picked",
+              "faq_listened",
+              "ed_no",
+              "awareness_of_disease",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by",
+              "phone_number_not_available",
+              "phone_number",
+              "patient_email_availability",
+              "patient_contact_availability",
+              "not_willing_to_give_phone_number",
+              "not_willing_to_give_email_id",
+              "middle_name",
+              "last_name",
+              "first_name",
+              "email_not_available"
+            ],
+            "v_chemo_radiation_all": [
+              "chemo_radiation_type",
+              "patient_id",
+              "route_name",
+              "response_name",
+              "remark",
+              "drug_regimen_name",
+              "clinic_name",
+              "brand_name",
+              "stage",
+              "start_date",
+              "end_date",
+              "strength",
+              "duration",
+              "day",
+              "clinic_id",
+              "cycle_no"
+            ],
+            "dwc_baseline_chemo_radiation": [
+              "chemo_radiation_type_id",
+              "id",
+              "updated_by",
+              "strength_unit_id",
+              "route_id",
+              "response_id",
+              "patient_id",
+              "hospital_id",
+              "frequency_id",
+              "duration_unit_id",
+              "drug_regimen_id",
+              "created_by",
+              "clinic_id",
+              "brand_id",
+              "adr_id",
+              "remark",
+              "start_date",
+              "end_date",
+              "strength",
+              "duration",
+              "day",
+              "cycle_no",
+              "updated_on",
+              "is_active",
+              "created_on"
+            ]
+          },
+          "relationships": [
+            "JOIN `patient_master` (pm) ON `v_chemo_radiation_all`.patient_id = `patient_master`.id [at most one target per source row from v_chemo_radiation_all]",
+            "JOIN `dwc_baseline_chemo_radiation` (dbcr) ON `patient_master`.id = `dwc_baseline_chemo_radiation`.patient_id [can multiply patient_master rows]"
+          ],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [
+          {},
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "ok",
+      "reason_code": null,
+      "sql": [
+        "SELECT cr.patient_id, cr.clinic_name, cr.stage, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.day, cr.start_date, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark, cr.cycle_no FROM v_chemo_radiation_all AS cr WHERE cr.stage = %s AND cr.clinic_id IN (%s, %s) ORDER BY cr.clinic_name, cr.patient_id, cr.start_date, cr.cycle_no, cr.day, cr.chemo_radiation_type, cr.drug_regimen_name, cr.brand_name, cr.end_date, cr.strength, cr.duration, cr.route_name, cr.response_name, cr.remark LIMIT %s"
+      ],
+      "rows": 2,
+      "reference_rows": 2,
+      "elapsed_s": 10.76,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6732
+    },
+    {
+      "id": "base_15",
+      "pass": false,
+      "reason": "could_not_answer:None",
+      "reference_fields_missing_from_prompt": [
+        [
+          "patient_master",
+          "first_name"
+        ],
+        [
+          "patient_master",
+          "id"
+        ],
+        [
+          "patient_master",
+          "is_active"
+        ],
+        [
+          "patient_master",
+          "last_name"
+        ],
+        [
+          "v_diagnosis_all",
+          "disease_type_name"
+        ],
+        [
+          "v_diagnosis_all",
+          "patient_id"
+        ]
+      ],
+      "reference_relationships_missing_from_prompt": [
+        [
+          "v_diagnosis_all",
+          "patient_id",
+          "patient_master",
+          "id"
+        ]
+      ],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": null,
+      "returned_rows_by_clinic": null,
+      "reference_sources": [
+        "patient_master",
+        "v_diagnosis_all"
+      ],
+      "reference_sources_missing_from_prompt": [
+        "patient_master",
+        "v_diagnosis_all"
+      ],
+      "required_columns": [
+        "patient_id",
+        "patient_name",
+        "disease_type_name"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 3531,
+          "patient_ms": 0,
+          "retrieval_ms": 36
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2392,
+            "completion_tokens": 185,
+            "total_tokens": 2577
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 2605,
+            "completion_tokens": 81,
+            "total_tokens": 2686
+          }
+        ],
+        "tokens": 5263,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "v_patient_summary",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.0
+        },
+        "prompt_context": {
+          "tables": [
+            "v_patient_summary"
+          ],
+          "tokens": 351,
+          "columns": {
+            "v_patient_summary": [
+              "patient_id",
+              "clinic_name",
+              "marital_status",
+              "gender",
+              "current_patient_status",
+              "blood_group",
+              "birth_date",
+              "age_years",
+              "clinic_id",
+              "rcc_no",
+              "is_active",
+              "state",
+              "phone_number",
+              "patient_name",
+              "city"
+            ]
+          },
+          "relationships": [],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [
+          {}
+        ],
+        "guard_rewrite_count": 0,
+        "error_category": null
+      },
+      "response_status": "could_not_answer",
+      "reason_code": null,
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 0,
+      "elapsed_s": 10.83,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 5263
+    },
+    {
+      "id": "base_21",
+      "pass": false,
+      "reason": "could_not_answer:repair_exhausted",
+      "reference_fields_missing_from_prompt": [],
+      "reference_relationships_missing_from_prompt": [],
+      "reviewed_reference_rules_missing_from_prompt": [],
+      "reference_rows_by_clinic": {
+        "1": 1,
+        "2": 1
+      },
+      "returned_rows_by_clinic": null,
+      "reference_sources": [
+        "dwc_baseline_surgical_history",
+        "rac_baseline_surgical_history"
+      ],
+      "reference_sources_missing_from_prompt": [],
+      "required_columns": [
+        "patient_id"
+      ],
+      "missing_columns_by_result": [],
+      "trace": {
+        "intent": "data_query",
+        "step_timings_ms": {
+          "intent_ms": 4215,
+          "patient_ms": 0,
+          "sql_gen_ms": 6767,
+          "retrieval_ms": 68
+        },
+        "llm_usage": [
+          {
+            "call_name": "intent",
+            "model": "gpt-4o-mini",
+            "prompt_tokens": 2388,
+            "completion_tokens": 154,
+            "total_tokens": 2542
+          },
+          {
+            "call_name": "sql",
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 3784,
+            "completion_tokens": 478,
+            "total_tokens": 4262
+          }
+        ],
+        "tokens": 6804,
+        "retrieval": {
+          "tables": [
+            {
+              "table": "dwc_baseline_surgical_history",
+              "row_count": 1
+            },
+            {
+              "table": "rac_baseline_surgical_history",
+              "row_count": 1
+            },
+            {
+              "table": "patient_master",
+              "row_count": 6
+            }
+          ],
+          "confidence": 0.6945425971197896
+        },
+        "prompt_context": {
+          "tables": [
+            "dwc_baseline_surgical_history",
+            "rac_baseline_surgical_history",
+            "patient_master"
+          ],
+          "tokens": 1504,
+          "columns": {
+            "patient_master": [
+              "date_of_history",
+              "id",
+              "transfer_from_clinic_id",
+              "patient_status_id",
+              "marital_status_id",
+              "consent_taken_by_physician_id",
+              "clinic_id",
+              "title_id",
+              "race_id",
+              "occupation_id",
+              "nationality_id",
+              "lead_id",
+              "id_proof_id",
+              "enquiry_id",
+              "economic_class_id",
+              "annual_family_income_id",
+              "status_of_insurance",
+              "gender",
+              "current_patient_status",
+              "current_occupation_status",
+              "blood_group",
+              "protocol_email_sent_on",
+              "date_of_registration",
+              "date_of_lead",
+              "date_of_initial_diagnosis",
+              "date_of_enquiry",
+              "date_of_death",
+              "consent_taken_date",
+              "case_summary_pdf_generated_date_v2",
+              "case_summary_pdf_generated_date",
+              "birth_date",
+              "age_in_years",
+              "rh_factor",
+              "rcc_no",
+              "rac_occupation",
+              "language_preference",
+              "is_last_month_notification_sent",
+              "is_application_picked",
+              "faq_listened",
+              "ed_no",
+              "awareness_of_disease",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by",
+              "phone_number_not_available",
+              "phone_number",
+              "patient_email_availability",
+              "patient_contact_availability",
+              "not_willing_to_give_phone_number",
+              "not_willing_to_give_email_id",
+              "middle_name",
+              "last_name",
+              "first_name",
+              "email_not_available"
+            ],
+            "dwc_baseline_surgical_history": [
+              "surgical_outcome_id",
+              "id",
+              "updated_by",
+              "surgery_id",
+              "patient_id",
+              "hospital_id",
+              "created_by",
+              "clinic_id",
+              "comment",
+              "surgery_year",
+              "surgery_month",
+              "organ",
+              "indication",
+              "complications",
+              "updated_on",
+              "is_active",
+              "created_on"
+            ],
+            "rac_baseline_surgical_history": [
+              "surgical_outcome_id",
+              "id",
+              "surgery_id",
+              "patient_id",
+              "indication_id",
+              "hospital_id",
+              "clinic_id",
+              "comment",
+              "surgery_year",
+              "surgery_month",
+              "complications",
+              "updated_on",
+              "updated_by",
+              "is_active",
+              "created_on",
+              "created_by"
+            ]
+          },
+          "relationships": [
+            "JOIN `patient_master` (pm) ON `dwc_baseline_surgical_history`.patient_id = `patient_master`.id [at most one target per source row from dwc_baseline_surgical_history]",
+            "JOIN `rac_baseline_surgical_history` (rbsh) ON `patient_master`.id = `rac_baseline_surgical_history`.patient_id [can multiply patient_master rows]"
+          ],
+          "dropped_for_budget": [],
+          "reviewed_rule_tables": []
+        },
+        "link_metadata": [],
+        "guard_rewrite_count": 0,
+        "error_category": "repair_exhausted"
+      },
+      "response_status": "could_not_answer",
+      "reason_code": "repair_exhausted",
+      "sql": [],
+      "rows": 0,
+      "reference_rows": 2,
+      "elapsed_s": 27.03,
+      "recorded_model_calls": 2,
+      "recorded_model_tokens": 6804
+    }
+  ],
+  "expected_ids": [
+    "base_06",
+    "base_04",
+    "base_05",
+    "base_07",
+    "base_02",
+    "base_12",
+    "base_08",
+    "base_16",
+    "base_19",
+    "base_21",
+    "base_22",
+    "base_15"
+  ],
+  "wall_s": 76.86
+}

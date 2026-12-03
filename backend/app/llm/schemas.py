@@ -27,6 +27,7 @@ class QuerySection(BaseModel):
     requested_fields: list[str] = Field(default_factory=list)
     record_scope: Literal["baseline", "visit"] | None = None
     clinic_scope: Literal["combined", "single"] | None = None
+    record_match: Literal["present", "absent", "undocumented"] | None = None
     standalone_question: str = ""
 
 

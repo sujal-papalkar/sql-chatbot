@@ -1,0 +1,345 @@
+{
+  "experiment_recorded_step_latency_ms": {
+    "exec_ms": {
+      "samples": 34,
+      "avg": 2926.35
+    },
+    "intent_ms": {
+      "samples": 84,
+      "avg": 3918.64
+    },
+    "patient_ms": {
+      "samples": 78,
+      "avg": 10.37
+    },
+    "retrieval_ms": {
+      "samples": 75,
+      "avg": 187.23
+    },
+    "sql_gen_ms": {
+      "samples": 46,
+      "avg": 3280.85
+    }
+  },
+  "baseline": {
+    "cases": 150,
+    "dispositions": {
+      "PASS": 88,
+      "FAIL": 62
+    },
+    "execution_success": {
+      "passed": 103,
+      "total": 138
+    },
+    "execution_accuracy": {
+      "passed": 81,
+      "total": 138
+    },
+    "nonempty_reference_cases": 116,
+    "answer_accuracy": {
+      "passed": 88,
+      "total": 150
+    },
+    "retrieval_required_table_coverage": {
+      "passed": 47,
+      "total": 69
+    },
+    "latency_ms": {
+      "avg": 6432.75,
+      "p95": 18034.41
+    },
+    "tokens": 707683,
+    "llm_calls": 180,
+    "turns_with_usage_trace": 150,
+    "failed_by_component": {
+      "sql_semantics_or_context": 34,
+      "retrieval": 17,
+      "intent_or_clarification": 5,
+      "sql_validation_or_correction": 6
+    }
+  },
+  "experiment": {
+    "cases": 150,
+    "dispositions": {
+      "PASS": 87,
+      "FAIL": 63
+    },
+    "execution_success": {
+      "passed": 100,
+      "total": 138
+    },
+    "execution_accuracy": {
+      "passed": 80,
+      "total": 138
+    },
+    "nonempty_reference_cases": 116,
+    "answer_accuracy": {
+      "passed": 87,
+      "total": 150
+    },
+    "retrieval_required_table_coverage": {
+      "passed": 48,
+      "total": 69
+    },
+    "latency_ms": {
+      "avg": 7867.46,
+      "p95": 27224.72
+    },
+    "tokens": 812604,
+    "llm_calls": 205,
+    "turns_with_usage_trace": 150,
+    "failed_by_component": {
+      "sql_semantics_or_context": 32,
+      "retrieval": 18,
+      "sql_validation_or_correction": 8,
+      "intent_or_clarification": 5
+    }
+  },
+  "case_transitions": {
+    "PASS_to_PASS": 86,
+    "FAIL_to_FAIL": 61,
+    "FAIL_to_PASS": 1,
+    "PASS_to_FAIL": 2
+  },
+  "experiment_historical_replay": {
+    "cases": 11,
+    "dispositions": {
+      "FAIL": 3,
+      "PASS": 4,
+      "UNSCORED": 4
+    },
+    "execution_success": {
+      "passed": 7,
+      "total": 7
+    },
+    "execution_accuracy": {
+      "passed": 4,
+      "total": 7
+    },
+    "nonempty_reference_cases": 7,
+    "answer_accuracy": {
+      "passed": 4,
+      "total": 7
+    },
+    "retrieval_required_table_coverage": {
+      "passed": 0,
+      "total": 0
+    },
+    "latency_ms": {
+      "avg": 11329.75,
+      "p95": 40171.36
+    },
+    "tokens": 125715,
+    "llm_calls": 30,
+    "turns_with_usage_trace": 11,
+    "failed_by_component": {
+      "sql_semantics_or_context": 3
+    }
+  },
+  "experiment_supervisor_stage_events": {
+    "supervisor_retrieval": 77,
+    "supervisor_verification": 55
+  },
+  "regressed_case_ids": [
+    "accept_cross_4",
+    "accept_lookups_2"
+  ],
+  "control_historical_replay": {
+    "cases": 11,
+    "dispositions": {
+      "FAIL": 4,
+      "PASS": 3,
+      "UNSCORED": 4
+    },
+    "execution_success": {
+      "passed": 6,
+      "total": 7
+    },
+    "execution_accuracy": {
+      "passed": 3,
+      "total": 7
+    },
+    "nonempty_reference_cases": 7,
+    "answer_accuracy": {
+      "passed": 3,
+      "total": 7
+    },
+    "retrieval_required_table_coverage": {
+      "passed": 0,
+      "total": 0
+    },
+    "latency_ms": {
+      "avg": 8079.33,
+      "p95": 20623.18
+    },
+    "tokens": 91176,
+    "llm_calls": 21,
+    "turns_with_usage_trace": 11,
+    "failed_by_component": {
+      "sql_semantics_or_context": 4
+    }
+  },
+  "unseen_comparison": {
+    "experiment_recorded_step_latency_ms": {
+      "exec_ms": {
+        "samples": 5,
+        "avg": 4260.6
+      },
+      "intent_ms": {
+        "samples": 9,
+        "avg": 5362.56
+      },
+      "patient_ms": {
+        "samples": 8,
+        "avg": 0
+      },
+      "retrieval_ms": {
+        "samples": 8,
+        "avg": 97.62
+      },
+      "sql_gen_ms": {
+        "samples": 5,
+        "avg": 2432
+      }
+    },
+    "baseline": {
+      "cases": 20,
+      "dispositions": {
+        "PASS": 16,
+        "FAIL": 4
+      },
+      "execution_success": {
+        "passed": 15,
+        "total": 18
+      },
+      "execution_accuracy": {
+        "passed": 15,
+        "total": 18
+      },
+      "nonempty_reference_cases": 17,
+      "answer_accuracy": {
+        "passed": 16,
+        "total": 20
+      },
+      "retrieval_required_table_coverage": {
+        "passed": 7,
+        "total": 7
+      },
+      "latency_ms": {
+        "avg": 7202.11,
+        "p95": 15746.52
+      },
+      "tokens": 84503,
+      "llm_calls": 20,
+      "turns_with_usage_trace": 20,
+      "failed_by_component": {
+        "sql_semantics_or_context": 1,
+        "intent_or_clarification": 1,
+        "sql_validation_or_correction": 2
+      }
+    },
+    "experiment": {
+      "cases": 20,
+      "dispositions": {
+        "PASS": 15,
+        "FAIL": 5
+      },
+      "execution_success": {
+        "passed": 16,
+        "total": 18
+      },
+      "execution_accuracy": {
+        "passed": 14,
+        "total": 18
+      },
+      "nonempty_reference_cases": 17,
+      "answer_accuracy": {
+        "passed": 15,
+        "total": 20
+      },
+      "retrieval_required_table_coverage": {
+        "passed": 6,
+        "total": 7
+      },
+      "latency_ms": {
+        "avg": 6511.45,
+        "p95": 16837.37
+      },
+      "tokens": 106418,
+      "llm_calls": 26,
+      "turns_with_usage_trace": 20,
+      "failed_by_component": {
+        "retrieval": 1,
+        "sql_semantics_or_context": 3,
+        "intent_or_clarification": 1
+      }
+    },
+    "case_transitions": {
+      "PASS_to_PASS": 14,
+      "PASS_to_FAIL": 2,
+      "FAIL_to_PASS": 1,
+      "FAIL_to_FAIL": 3
+    },
+    "experiment_historical_replay": {
+      "cases": 0,
+      "dispositions": {},
+      "execution_success": {
+        "passed": 0,
+        "total": 0
+      },
+      "execution_accuracy": {
+        "passed": 0,
+        "total": 0
+      },
+      "nonempty_reference_cases": 0,
+      "answer_accuracy": {
+        "passed": 0,
+        "total": 0
+      },
+      "retrieval_required_table_coverage": {
+        "passed": 0,
+        "total": 0
+      },
+      "latency_ms": null,
+      "tokens": 0,
+      "llm_calls": 0,
+      "turns_with_usage_trace": 0,
+      "failed_by_component": {}
+    },
+    "experiment_supervisor_stage_events": {
+      "supervisor_retrieval": 8,
+      "supervisor_verification": 5
+    },
+    "regressed_case_ids": [
+      "unseen_13",
+      "unseen_14"
+    ]
+  },
+  "replay_baseline_allopathy": {
+    "supervisor_control": {
+      "status": "FAIL",
+      "reason": "row_count_mismatch: expected=1, got=0",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, rac.date_of_diagnosis, rac.diagnosis_year, rac.remark, dga.name AS disease_group_name, dgm.name AS disease_grading_name, dsm.name AS disease_stage_name FROM rac.rac_baseline_allopathy_diagnosis AS rac INNER JOIN patient_master AS pm ON rac.patient_id = pm.id LEFT JOIN disease_group_master AS dga ON (rac.disease_group_id = dga.id AND dga.is_active = TRUE) AND dga.clinic_id IN (%s, %s) LEFT JOIN disease_grading_master AS dgm ON (rac.disease_grading_id = dgm.id AND dgm.is_active = TRUE) AND dgm.clinic_id IN (%s, %s) LEFT JOIN disease_stage_master AS dsm ON (rac.disease_stage_id = dsm.id AND dsm.is_active = TRUE) AND dsm.clinic_id IN (%s, %s) WHERE (((pm.id = %s AND rac.is_active = TRUE) AND rac.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ],
+      "reference_sql_shape": "SELECT d.patient_id FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON p.id = d.patient_id WHERE p.first_name = %s AND p.last_name = %s AND d.stage = %s AND d.system = %s"
+    },
+    "supervisor_verified": {
+      "status": "FAIL",
+      "reason": "row_count_mismatch: expected=1, got=0",
+      "generated_sql_shapes": [
+        "SELECT pm.id AS patient_id, pm.first_name || %s || pm.last_name AS patient_name, rac.date_of_diagnosis, rac.diagnosis_year, rac.remark, dga.name AS disease_group_name, dgm.name AS disease_grading_name, dsm.name AS disease_stage_name FROM rac.rac_baseline_allopathy_diagnosis AS rac INNER JOIN patient_master AS pm ON rac.patient_id = pm.id LEFT JOIN disease_group_master AS dga ON (rac.disease_group_id = dga.id AND dga.is_active = TRUE) AND dga.clinic_id IN (%s, %s) LEFT JOIN disease_grading_master AS dgm ON (rac.disease_grading_id = dgm.id AND dgm.is_active = TRUE) AND dgm.clinic_id IN (%s, %s) LEFT JOIN disease_stage_master AS dsm ON (rac.disease_stage_id = dsm.id AND dsm.is_active = TRUE) AND dsm.clinic_id IN (%s, %s) WHERE (((pm.id = %s AND rac.is_active = TRUE) AND rac.clinic_id IN (%s, %s)) AND pm.clinic_id IN (%s, %s)) AND pm.is_active = TRUE LIMIT %s"
+      ],
+      "reference_sql_shape": "SELECT d.patient_id FROM public.v_diagnosis_all AS d JOIN public.patient_master AS p ON p.id = d.patient_id WHERE p.first_name = %s AND p.last_name = %s AND d.stage = %s AND d.system = %s"
+    }
+  },
+  "focused_local_tests": {
+    "passed": 37
+  },
+  "measurement_limits": [
+    "One full run per flag setting. Concurrency differed and the runs overlapped.",
+    "Per-step timings include service work within the step. Embedding usage and memory are not measured.",
+    "An initial initialization failure invalidated earlier runs 075448 and 075551.",
+    "A timestamp collision overwrote the first corrected unseen trace file. Its console result was 15/20 and the uniquely named rerun retained its own traces."
+  ]
+}

@@ -14,7 +14,7 @@ from app.conversation.noise import NoiseReport, analyze_noise
 from app.core.config import settings
 from app.llm.client import LLMCallMeta, llm_client
 from app.llm.prompts import INTENT_SYSTEM_PROMPT
-from app.llm.schemas import CarriedFilters, IntentResult, SQLGenerationResult
+from app.llm.schemas import CarriedFilters, IntentResult, PlannerOutput, SQLGenerationResult, SubQuestionItem
 
 
 def make_query_clarification(
@@ -243,3 +243,17 @@ async def classify_intent(
         )
 
     return result, None, meta, noise_rep
+
+
+IntentContext = tuple[IntentResult, PendingOption | None, LLMCallMeta | None, NoiseReport | None]
+
+
+def plan_independent_sections(intent: IntentResult, *, has_shared_conditions: bool) -> PlannerOutput | None:
+    if not intent.independent_sections or has_shared_conditions:
+        return None
+    parts = [
+        SubQuestionItem(id=str(index), question=section.standalone_question.strip())
+        for index, section in enumerate(intent.sections[:4], 1)
+        if section.standalone_question.strip()
+    ]
+    return PlannerOutput(sub_questions=parts) if len(parts) > 1 else None

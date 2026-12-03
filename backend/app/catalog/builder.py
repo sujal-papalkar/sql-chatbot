@@ -509,14 +509,14 @@ async def build_catalog(
             in_degree[dt] = in_degree.get(dt, 0) + 1
 
         # Existing human-reviewed or LLM-enriched table domains & column roles (preserve edits)
-        existing_human: dict[str, tuple[str, bool, str, str]] = {}
+        existing_human: dict[str, tuple[str, bool, str, str, str | list[str] | None]] = {}
         try:
             eh_rows = await conn.fetch(
-                "SELECT table_name, description, reviewed, domain, description_source FROM chatbot.catalog_tables WHERE description_source IN ('human', 'llm') OR reviewed = TRUE;"
+                "SELECT table_name, description, reviewed, domain, description_source, business_rules FROM chatbot.catalog_tables WHERE description_source IN ('human', 'llm') OR reviewed = TRUE;"
             )
             for er in eh_rows:
                 existing_human[er["table_name"]] = (
-                    er["description"], bool(er["reviewed"]), er["domain"], er["description_source"]
+                    er["description"], bool(er["reviewed"]), er["domain"], er["description_source"], er["business_rules"]
                 )
         except Exception:
             pass
@@ -632,7 +632,7 @@ async def build_catalog(
 
             # Description priority: human/llm DB edit > curated JSON > pg_description > auto-generated
             if tbl in existing_human:
-                desc, reviewed, _, desc_src = existing_human[tbl]
+                desc, reviewed, _, desc_src, _ = existing_human[tbl]
             elif c_info.get("description"):
                 desc = str(c_info["description"])
                 desc_src = "human"
@@ -653,6 +653,12 @@ async def build_catalog(
                 reviewed = False
 
             rules = c_info.get("business_rules", []) if isinstance(c_info.get("business_rules"), list) else []
+            if tbl in existing_human and existing_human[tbl][1]:
+                stored_rules = existing_human[tbl][4]
+                if isinstance(stored_rules, str):
+                    stored_rules = json.loads(stored_rules)
+                if isinstance(stored_rules, list):
+                    rules = list(dict.fromkeys([*rules, *(rule for rule in stored_rules if isinstance(rule, str))]))
             col_names = [c["name"] for c in info["cols"]]
             new_snapshot_cols[tbl] = set(col_names)
             table_sigs.append(json.dumps(
@@ -1109,7 +1115,12 @@ async def build_catalog(
             # Compute text-embedding-3-small embeddings for verified catalog_examples missing embeddings
             if compute_embeddings and (settings.openai_api_key or "").strip():
                 ex_missing = await conn.fetch(
-                    "SELECT id, question, sql FROM chatbot.catalog_examples WHERE verified = TRUE AND embedding IS NULL;"
+                    """
+                    SELECT id, question FROM chatbot.catalog_examples
+                    WHERE verified AND embedding IS NULL
+                      AND (source NOT LIKE 'feedback_verified%' OR source = 'feedback_verified:' || $1);
+                    """,
+                    catalog_version,
                 )
                 for i in range(0, len(ex_missing), 64):
                     batch = ex_missing[i : i + 64]

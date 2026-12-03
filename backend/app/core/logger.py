@@ -36,6 +36,9 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+from contextlib import contextmanager
+
+
 def set_request_id(req_id: str | None = None) -> str:
     val = (req_id or "").strip() or uuid.uuid4().hex[:12]
     _request_id_var.set(val)
@@ -44,6 +47,20 @@ def set_request_id(req_id: str | None = None) -> str:
 
 def get_request_id() -> str:
     return _request_id_var.get()
+
+
+@contextmanager
+def request_id_scope(req_id: str | None = None):
+    """Bind a fresh request_id for the current async/sync scope if none is active, then restore."""
+    if get_request_id() != "-":
+        yield get_request_id()
+        return
+    val = (req_id or "").strip() or uuid.uuid4().hex[:12]
+    token = _request_id_var.set(val)
+    try:
+        yield val
+    finally:
+        _request_id_var.reset(token)
 
 
 def sanitize_for_log(text: str | None, *, max_len: int = 2000) -> str:

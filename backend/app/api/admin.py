@@ -17,6 +17,10 @@ from app.conversation.repo import ConversationRepo
 from app.core.auth import CurrentUser, require_admin
 from app.core.config import settings
 from app.core.db import get_pool, run_readonly_query
+from app.learning import (
+    promote_verified_example,
+    verify_candidate_against_reference,
+)
 from app.llm.client import llm_client
 from app.sql.generator import sql_lru_cache
 from app.sql.guard import validate_and_rewrite_sql
@@ -95,13 +99,13 @@ async def verify_feedback(
     reviewer: CurrentUser = Depends(require_admin),
 ):
     pool = await get_pool()
-    async with pool.acquire() as conn:
+    async with pool.acquire() as conn, conn.transaction():
         fb = await conn.fetchrow(
             """
-            SELECT f.id, f.turn_id, t.standalone_question, t.sql->0->>'sql' AS generated_sql
+            SELECT f.id, f.turn_id, t.standalone_question, f.promoted_example_id, t.sql->0->>'sql' AS generated_sql
             FROM chatbot.feedback f
             JOIN chatbot.turns t ON t.id = f.turn_id
-            WHERE f.id = $1;
+            WHERE f.id = $1 FOR UPDATE OF f;
             """,
             feedback_id,
         )
@@ -112,12 +116,26 @@ async def verify_feedback(
             await conn.execute(
                 """
                 UPDATE chatbot.feedback
-                SET review_status = 'rejected', reviewed_by = $2, reviewed_at = now()
+                SET review_status = 'rejected', reviewed_by = $2, reviewed_at = now(), promoted_example_id = NULL
                 WHERE id = $1;
                 """,
                 feedback_id,
                 reviewer.user_id,
             )
+            if fb["promoted_example_id"]:
+                await conn.execute(
+                    """
+                    UPDATE chatbot.catalog_examples e
+                    SET verified = FALSE
+                    WHERE e.id = $1 AND e.source LIKE 'feedback_verified:%'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM chatbot.feedback f
+                          WHERE f.promoted_example_id = e.id AND f.review_status = 'approved'
+                      );
+                    """,
+                    fb["promoted_example_id"],
+                )
+                invalidate_retrieval_cache()
             return {"status": "rejected", "feedback_id": str(feedback_id)}
 
         question = (fb["standalone_question"] or "").strip()
@@ -135,53 +153,28 @@ async def verify_feedback(
             "allowed_clinic_ids": reviewer.allowed_clinic_ids, "patient_root": cache.patient_root,
             "view_sources": cache.view_sources, "catalog_fks": cache.fks,
         }
-        if candidate_sql.strip().rstrip(";") == req.reference_sql.strip().rstrip(";"):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The reference must be independently authored.")
         try:
-            safe_sql = validate_and_rewrite_sql(candidate_sql, **guard_context)
-            reference = validate_and_rewrite_sql(req.reference_sql, **guard_context)
-            columns, rows = await run_readonly_query(safe_sql)
-            reference_columns, expected = await run_readonly_query(reference)
+            safe_sql, reference, tables = await verify_candidate_against_reference(
+                candidate_sql=candidate_sql,
+                reference_sql=req.reference_sql,
+                guard_fn=validate_and_rewrite_sql,
+                guard_context=guard_context,
+                execute_fn=run_readonly_query,
+            )
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Feedback SQL could not be verified.") from exc
-        if (
-            columns != reference_columns
-            or not rows or len(rows) >= settings.max_rows or len(expected) >= settings.max_rows
-            or _result_multiset(rows) != _result_multiset(expected)
-        ):
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "Feedback SQL did not match a nonempty, uncapped reference result.",
-            )
 
-        parsed = sqlglot.parse_one(safe_sql, read="postgres")
-        cte_names = {cte.alias_or_name.lower() for cte in parsed.find_all(exp.CTE) if cte.alias_or_name}
-        tables = sorted({
-            tbl.name.lower() for tbl in parsed.find_all(exp.Table)
-            if tbl.name.lower() not in cte_names and tbl.name.lower() in cache.tables
-        })
-        # Only share structural examples. The wording is derived from catalog identifiers.
-        example_id = None
-        reusable = not reviewer.allowed_clinic_ids and not parsed.find(exp.Parameter, exp.Placeholder) and all(
-            isinstance(literal.parent, (exp.Limit, exp.Offset)) and literal.is_int
-            for literal in parsed.find_all(exp.Literal)
+        example_id = await promote_verified_example(
+            conn,
+            safe_sql=safe_sql,
+            reference_sql=reference,
+            tables=tables,
+            catalog_version=cache.version,
+            catalog_tables=cache.tables,
+            allow_promote=not reviewer.allowed_clinic_ids,
         )
-        if reusable and tables:
-            operation = "Count or summarize" if parsed.find(exp.AggFunc) else "List records"
-            example_question = f"{operation} using {', '.join(table.replace('_', ' ') for table in tables)}"
-            text_hash = hashlib.sha256(f"{example_question}\n{safe_sql}".encode("utf-8")).hexdigest()
-            example_id = await conn.fetchval(
-                "SELECT id FROM chatbot.catalog_examples WHERE text_hash = $1;", text_hash,
-            )
-            if example_id is None:
-                example_id = uuid.uuid4()
-                await conn.execute(
-                    """
-                    INSERT INTO chatbot.catalog_examples (id, question, sql, tables, verified, source, text_hash)
-                    VALUES ($1, $2, $3, $4, TRUE, 'feedback_verified', $5);
-                    """,
-                    example_id, example_question, safe_sql, tables, text_hash,
-                )
 
         await conn.execute(
             """

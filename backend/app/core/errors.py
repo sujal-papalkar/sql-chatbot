@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 
+
 class PipelineError(Exception):
     reason_code: str = "pipeline_error"
     user_message: str = "I could not answer that question."
@@ -41,3 +42,8 @@ class LLMUnavailable(PipelineError):
 class RetrievalEmpty(PipelineError):
     reason_code = "retrieval_empty"
     user_message = "Could you clarify which clinical area or table you want to query?"
+
+
+class BudgetExhausted(PipelineError):
+    reason_code = "budget_exhausted"
+    user_message = "I reached the processing limit for this question. Try narrowing its scope."

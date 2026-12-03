@@ -8,9 +8,11 @@ from __future__ import annotations
 import json
 import logging
 import re
+from itertools import combinations
 
 import tiktoken
 
+from app.catalog.joins import JoinGraph
 from app.catalog.models import BuiltPrompt, CatalogColumn, RetrievalResult, RetrievedTable, is_narrative_field
 from app.core.config import settings
 
@@ -65,7 +67,7 @@ def _format_table_block(
     t = rt.table
     fq = t.table_name if t.schema_name == "public" else f"{t.schema_name}.{t.table_name}"
     active_tag = "[active-flag: is_active]" if t.is_active_col else ("[view: active records only — do NOT add is_active]" if t.kind == "view" else "[no is_active]")
-    row_tag = " [EMPTY: 0 rows]" if t.row_count == 0 else (f" [rows: {t.row_count}]" if t.row_count is not None else "")
+    row_tag = " [catalog estimate: 0 rows]" if t.row_count == 0 else (f" [rows: {t.row_count}]" if t.row_count is not None else "")
     lines = [f"- {fq} {active_tag}{row_tag}: {t.description}"]
 
     col_strs = []
@@ -111,6 +113,8 @@ def build_schema_prompt(
     record_scope: str | None = None,
     group_terms: list[tuple[str, list[tuple[str, str, str]]]] | None = None,
     required_fields: set[tuple[str, str]] | None = None,
+    required_tables: set[str] | None = None,
+    grounded_plan: dict | None = None,
 ) -> BuiltPrompt:
     budget = token_budget if token_budget is not None else settings.prompt_token_budget
     q_words = set(re.findall(r"[a-z0-9]+", question.lower()))
@@ -122,16 +126,23 @@ def build_schema_prompt(
 
     join_columns: dict[str, set[str]] = {}
     join_endpoints: list[tuple[str, str]] = []
+    graph = JoinGraph()
     for instruction in retrieval.join_instructions:
         columns = re.findall(r"`([^`]+)`\.(\w+)", instruction)
         if len(columns) == 2:
             join_endpoints.append((columns[0][0], columns[1][0]))
+            graph.add_edge(*columns[0], *columns[1])
             for table, column in columns:
                 join_columns.setdefault(table, set()).add(column)
 
     sorted_tables = sorted(retrieval.tables, key=lambda r: r.score, reverse=True)
     protected = group_columns | (required_fields or set())
-    protected_tables = {table for table, _ in protected}
+    protected_tables = {table for table, _ in protected} | (required_tables or set())
+    mandatory = protected_tables.copy()
+    for source, target in combinations(sorted(mandatory), 2):
+        for edge in graph.shortest_path(source, target) or ():
+            protected_tables.update((edge.from_table, edge.to_table))
+    rendered_relationships: list[str] = []
     # Prepare per-table column lists sorted by relevance (never include sensitive columns)
     table_cols: dict[str, list[CatalogColumn]] = {}
     for rt in sorted_tables:
@@ -154,6 +165,7 @@ def build_schema_prompt(
 
     def _assemble(include_joins: bool = True, include_values: bool = True) -> str:
         parts: list[str] = []
+        rendered_relationships.clear()
         if record_scope == "baseline":
             parts.append(
                 "SCOPE REQUIREMENT: The user asked for BASELINE records. "
@@ -167,6 +179,8 @@ def build_schema_prompt(
                 "Otherwise query visit tables/views (e.g. v_visit_all, v_latest_visit, *_visit_*) only, never baseline-only tables."
             )
         active_set = {rt.table.table_name for rt in active_tables}
+        if grounded_plan:
+            parts.append("GROUNDED QUERY PLAN:\n" + json.dumps(grounded_plan, ensure_ascii=False))
         if group_terms:
             visible_columns = {
                 (table, col.column_name)
@@ -195,6 +209,7 @@ def build_schema_prompt(
                 if sum(1 for t in active_set if f"`{t}`" in j) >= 2
             ]
             if kept_joins:
+                rendered_relationships.extend(kept_joins)
                 parts.append(
                     "JOIN PLANNING: Choose the relationship that matches the question. "
                     "If multiple relationships imply different answers and the question does not specify which, "
@@ -202,9 +217,9 @@ def build_schema_prompt(
                 )
                 parts.append("EXPLICIT JOIN CONDITIONS (Use these valid foreign key relationships):\n" + "\n".join(f"• {j}" for j in kept_joins))
         if include_rules:
-            parts.append("DATA AVAILABILITY RULE: Prefer tables/views that have rows; do not query [EMPTY: 0 rows] tables unless explicitly asked.")
+            parts.append("DATA AVAILABILITY RULE: A catalog row estimate of zero may be stale or may represent a valid empty result. Use the source matching the requested clinical scope and execute the query.")
         for rt in active_tables:
-            parts.append(_format_table_block(rt, table_cols[rt.table.table_name], include_rules=include_rules, include_values=include_values))
+            parts.append(_format_table_block(rt, table_cols[rt.table.table_name], include_rules=include_rules or rt.table.table_name in mandatory, include_values=include_values))
         if include_examples and retrieval.examples:
             ex_lines = ["VERIFIED EXAMPLE QUERIES:"]
             for ex in retrieval.examples[:2]:
@@ -283,7 +298,7 @@ def build_schema_prompt(
         text = _assemble()
         tok_count = count_tokens(text)
 
-    if tok_count > budget:
+    if tok_count > budget and not protected_tables:
         text = _assemble(include_joins=False)
         tok_count = count_tokens(text)
 
@@ -298,9 +313,9 @@ def build_schema_prompt(
                 or (rt.table.table_name, column.column_name) in protected
             ]
             table_cols[rt.table.table_name] = pinned or columns[:2]
-        text = _assemble(include_joins=False, include_values=False)
+        text = _assemble(include_joins=bool(protected_tables), include_values=False)
         tok_count = count_tokens(text)
-    if tok_count > budget and _ENC is not None and not protected:
+    if tok_count > budget and _ENC is not None and not protected_tables:
         ids = _ENC.encode(text)[:budget]
         text = _ENC.decode(ids)
         tok_count = count_tokens(text)
@@ -317,5 +332,10 @@ def build_schema_prompt(
         schema_text=text,
         token_count=tok_count,
         included_tables=[rt.table.table_name for rt in active_tables],
+        included_columns={rt.table.table_name: [c.column_name for c in table_cols[rt.table.table_name]] for rt in active_tables},
+        included_relationships=rendered_relationships.copy(),
+        reviewed_rule_tables=[rt.table.table_name for rt in active_tables
+                              if rt.table.reviewed and rt.table.business_rules
+                              and (include_rules or rt.table.table_name in mandatory)],
         dropped_for_budget=dropped,
     )
