@@ -1,11 +1,13 @@
 import time
 import jwt
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
 
 from app.core.config import settings
 
 router = APIRouter(prefix="/api/dev", tags=["DevAuth"])
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 _DEV_ROLE_USERS = {
     "doctor": {"id": 1, "name": "Dr. Sujal"},
@@ -19,8 +21,11 @@ class DevTokenRequest(BaseModel):
 
 
 @router.post("/token")
-async def issue_dev_token(req: DevTokenRequest):
+async def issue_dev_token(req: DevTokenRequest, request: Request):
     if settings.app_env.lower() != "dev":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    client_host = request.client.host if request.client else ""
+    if client_host not in _LOOPBACK_HOSTS:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
 
     norm_role = (req.role or "").strip().lower().replace("_", "")

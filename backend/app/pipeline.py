@@ -30,13 +30,15 @@ from app.conversation.patient_resolver import resolve_patients_before_sql
 from app.conversation.repo import ConversationRepo
 from app.core.auth import CurrentUser
 from app.core.config import settings
-from app.core.errors import BudgetExhausted, PipelineError, RepairExhausted
+from app.core.errors import BudgetExhausted, ExecutionFailed, PipelineError, QueryTimeout, RepairExhausted
 from app.core.logger import configure_logging, get_request_id, request_id_scope, sanitize_for_log, set_request_id
 from app.core.rate_limit import rate_limiter
 from app.export.jobs import create_export_job, run_export_job_task
 from app.llm.client import LLMCallMeta
 from app.llm.schemas import CarriedFilters, IntentResult, PlannerOutput, SQLGenerationResult, SQLQueryItem
 from app.pii.vault import PIIVaultStore
+from app.sql.patient_overview import build_sections, describe_overview, is_overview_request, run_sections
+from app.sql.projections import lookup_foreign_keys
 from app.sql.clinical_plan import (
     DiagnosisQueryPlan,
     PatientQueryPlan,
@@ -59,7 +61,7 @@ logger = logging.getLogger("sql_chatbot.pipeline")
 
 class ChatRequest(BaseModel):
     conversation_id: uuid.UUID | None = None
-    message: str
+    message: str = Field(min_length=1, max_length=2000)
 
 
 class ChatResponse(BaseModel):
@@ -174,6 +176,12 @@ def _select_clinical_plan(state: Any, cache: Any, question: str, clinic_source=N
     source = cache.tables.get(plan.table_name) if plan else None
     if source is None or plan is None:
         return plan, None
+    from app.catalog.retrieval import get_scoped_tables
+
+    scoped = get_scoped_tables(cache)
+    if scoped is not None and plan.table_name not in scoped:
+        # Typed plans must stay inside the configured catalog scope; use the general route instead.
+        return None, None
     if isinstance(plan, (VisitQueryPlan, DiagnosisQueryPlan)):
         return plan, plan.compile(source, bind_values=True)
     item = plan.compile(source, clinic_source)
@@ -313,6 +321,26 @@ async def _run_chat_pipeline_with_request_id(
             answer=err_msg,
             elapsed_ms=int((time.perf_counter() - t_start) * 1000),
         )
+
+
+def asks_about_population(standalone_question: str, patient_root: str | None) -> bool:
+    """True when a self-contained follow-up asks about many patients rather than the prior one.
+
+    The rewritten question keeps a patient's placeholder when it is still about that patient;
+    without one, the plural of the patient-root entity ("patients") names a population.
+    """
+    if re.search(r"<(?:PERSON|REG_ID)_\d+>", standalone_question) or not patient_root:
+        return False
+    entity = patient_root.split(".")[-1].split("_")[0]
+    return bool(re.search(r"\b" + re.escape(entity) + r"s\b", standalone_question, re.IGNORECASE))
+
+
+def drop_scope_word_links(links: list, record_scope: str | None) -> list:
+    """Drop links that only bind the record-scope word to a `stage` column."""
+    return [
+        link for link in links
+        if not (link.target_column == "stage" and link.resolved_value.casefold() == record_scope)
+    ]
 
 
 async def _run_chat_pipeline_inner(
@@ -535,6 +563,28 @@ async def _run_chat_pipeline_inner(
             elapsed_ms=int((time.perf_counter() - t_start) * 1000),
         )
 
+    # 4b. A deployment fixed to one record scope declines questions about the other scope.
+    from app.catalog.retrieval import record_scope_conflict
+
+    conflicting_scope = record_scope_conflict(f"{norm_q} {safe_message}")
+    if conflicting_scope:
+        ans = (
+            f"This assistant currently answers {settings.nl2sql_record_scope} records only, "
+            f"so it cannot answer questions about {conflicting_scope} records yet."
+        )
+        await _persist_turns(
+            repo, vault, pii, state.id, user_turn_id, asst_turn_id,
+            safe_message, intent_res.intent, standalone_q, ans, [], filters,
+            step_timings, llm_metas, snapshot_ver, t_start, user.user_id,
+            clear_pending=True, error="record_scope_unsupported",
+        )
+        return ChatResponse(
+            conversation_id=state.id, turn_id=asst_turn_id, question=req.message,
+            standalone_question=pii.detokenize_text(standalone_q),
+            status="could_not_answer", reason_code="record_scope_unsupported", answer=ans,
+            elapsed_ms=int((time.perf_counter() - t_start) * 1000),
+        )
+
     # 5. Deterministic patient resolution
     t0 = time.perf_counter()
     resolved_block: str | None = None
@@ -548,9 +598,13 @@ async def _run_chat_pipeline_inner(
         filters.patient_id = pid
         filters.patient_reg = resolved_opt.value
     else:
-        pat_res = await resolve_patients_before_sql(pii, safe_message, allowed_clinic_ids=user.allowed_clinic_ids)
+        pat_res = await resolve_patients_before_sql(
+            pii, safe_message, allowed_clinic_ids=user.allowed_clinic_ids, staff_context=safe_message,
+        )
         if not pat_res.resolved_block and not pat_res.clarification_message and effective_q != safe_message:
-            pat_res = await resolve_patients_before_sql(pii, effective_q, allowed_clinic_ids=user.allowed_clinic_ids)
+            pat_res = await resolve_patients_before_sql(
+                pii, effective_q, allowed_clinic_ids=user.allowed_clinic_ids, staff_context=safe_message,
+            )
         if pat_res.clarification_message:
             pending = (
                 PendingAction(
@@ -587,13 +641,50 @@ async def _run_chat_pipeline_inner(
                 filters.patient_reg = pat_res.resolved_regs[0]
             if pat_res.resolved_clinic and not filters.clinic:
                 filters.clinic = pat_res.resolved_clinic
-        elif not resolved_block and not explicit_patient and intent_res.intent == "follow_up" and state.carried_filters.patient_id:
+        elif (
+            not resolved_block and not explicit_patient and intent_res.intent == "follow_up"
+            and state.carried_filters.patient_id and not asks_about_population(standalone_q, cache.patient_root)
+        ):
             resolved_block = f"RESOLVED PATIENTS: id={state.carried_filters.patient_id}"
             filters.patient_id = state.carried_filters.patient_id
             filters.patient_reg = state.carried_filters.patient_reg
             if not filters.clinic and state.carried_filters.clinic:
                 filters.clinic = state.carried_filters.clinic
     step_timings["patient_ms"] = int((time.perf_counter() - t0) * 1000)
+
+    # 5a. A request for one patient's record as a whole is answered by prepared queries.
+    if (
+        settings.nl2sql_patient_overview and settings.nl2sql_record_scope == "baseline"
+        and filters.patient_id and resolved_block and not intent_res.count_target
+        and intent_res.intent in ("data_query", "follow_up") and is_overview_request(safe_message)
+    ):
+        from app.catalog.retrieval import get_scoped_tables as _overview_scope
+
+        sections = build_sections(filters.patient_id, cache.tables, cache.fks, _overview_scope(cache))
+        try:
+            found, failed = await run_sections(
+                sections, filters.patient_id, role=user.role, catalog_tables=cache.tables,
+                one_to_many_tables=cache.one_to_many_tables, security_tables=cache.security_tables,
+                allowed_clinic_ids=user.allowed_clinic_ids, patient_root=cache.patient_root,
+                clinic_or_scope_explicit=False, catalog_fks=cache.fks, record_scope="baseline",
+            )
+        except PipelineError as exc:
+            found, failed, answer, overview_status = [], [], exc.user_message, "could_not_answer"
+        else:
+            answer, overview_status = describe_overview(found, failed)
+        tables = [{"title": r.title, "columns": r.columns, "rows": r.rows, "sql": r.sql} for r in found]
+        await _persist_turns(
+            repo, vault, pii, state.id, user_turn_id, asst_turn_id,
+            safe_message, intent_res.intent, standalone_q, answer, [s.table for s in sections], filters,
+            step_timings, llm_metas, snapshot_ver, t_start, user.user_id,
+            sql_items=[{"title": r.title, "sql": r.sql} for r in found],
+            row_count=sum(len(r.rows) for r in found), results_to_save=tables, clear_pending=True,
+        )
+        return ChatResponse(
+            conversation_id=state.id, turn_id=asst_turn_id, question=req.message,
+            standalone_question=pii.detokenize_text(standalone_q), answer=answer, tables=tables,
+            status=overview_status, elapsed_ms=int((time.perf_counter() - t_start) * 1000),
+        )
 
     # 5b. Unified Entity & Schema-Term Linking (B1-B3: fail-open before SQL)
     unknown_or_near = []
@@ -663,6 +754,13 @@ async def _run_chat_pipeline_inner(
             elapsed_ms=int((time.perf_counter() - t_start) * 1000),
         )
 
+    # The record scope is applied by the SQL guard on every source that has a stage. A link
+    # from the scope word to one view's stage column must not make that view mandatory.
+    from app.catalog.retrieval import effective_record_scope as _scope_of
+
+    link_out.resolved_values = drop_scope_word_links(
+        link_out.resolved_values, _scope_of(f"{standalone_q} {safe_message}"),
+    )
     resolved_values_lines = [
         (
             f"\"{lk.raw}\" -> {lk.target_table}.{lk.target_column} {lk.resolved_value}"
@@ -682,10 +780,10 @@ async def _run_chat_pipeline_inner(
         matches_desc = ", ".join(f"{lk.resolved_value} (matched from '{lk.raw}')" for lk in link_out.resolved_values)
         interpretation_str = f"Interpreted as: {pii.detokenize_text(norm_q)}" + (f" [{matches_desc}]" if matches_desc else "")
 
-    from app.catalog.retrieval import detect_explicit_scope, detect_record_scope, get_scoped_tables
+    from app.catalog.retrieval import detect_explicit_scope, effective_record_scope, get_scoped_tables
 
     _clinic_or_scope_explicit = detect_explicit_scope(f"{effective_q} {safe_message}", cache, filters)
-    _record_scope = detect_record_scope(f"{effective_q} {safe_message}")
+    _record_scope = effective_record_scope(f"{effective_q} {safe_message}")
     scoped_tables = get_scoped_tables(cache)
     original_question = f"{safe_message} {clarification_question_ref}".strip()
     all_unresolved = bool(link_out.unresolved_terms) and not link_out.resolved_values and not link_out.schema_concepts
@@ -721,7 +819,7 @@ async def _run_chat_pipeline_inner(
         for section in intent_res.sections[:4]
     ]
     retrieval_request = RetrievalRequest(
-        effective_q, grounded_sections, eligible_catalog, cache.view_sources,
+        effective_q, grounded_sections, eligible_catalog, cache.view_sources, clinic=filters.clinic,
     )
 
     async def search_context(focused: str) -> RetrievalResult:
@@ -755,6 +853,13 @@ async def _run_chat_pipeline_inner(
             focused_sources(grounded_sections, context["coverage"], eligible_catalog)
             if intent_res.intent == "data_query" and (context["coverage"].combined_sources or not group_terms and not unresolved_terms_lines) else None
         )
+        if focus is not None:
+            # A view the user named through an approved synonym (e.g. "doctor") stays in context.
+            focus |= {
+                entry.table.table_name for entry in context["retrieval"].tables
+                if entry.table.kind == "view" and entry.table.table_name != cache.patient_root
+                and any(e.startswith("synonym:") and e not in ("synonym:patient", "synonym:patients") for e in entry.evidence)
+            }
         selected, meta = await prune_schema_candidates(
             original_question=original_question, normalized_question=effective_q,
             required_tables=tuple(dict.fromkeys([*sorted({table for table, _ in required_fields}), *context["coverage"].table_pins])),
@@ -763,6 +868,9 @@ async def _run_chat_pipeline_inner(
             catalog_tables=eligible_catalog,
             base_to_views=cache.base_to_views,
             focused_tables=focus,
+            single_clinic=bool(filters.clinic) or any(
+                section.clinic_scope == "single" for section in intent_res.sections or []
+            ),
         )
         if meta:
             llm_metas.append(meta)
@@ -950,7 +1058,7 @@ async def _run_chat_pipeline_inner(
                 unresolved_terms=unresolved_terms_lines,
                 base_to_views=cache.base_to_views,
                 clinic_or_scope_explicit=_clinic_or_scope_explicit,
-                record_scope=detect_record_scope(sq_text) or _record_scope,
+                record_scope=effective_record_scope(sq_text) or _record_scope,
                 group_terms=group_terms,
             )
             gen, g_meta, _ = await generate_sql_structured(
@@ -1080,6 +1188,7 @@ async def _run_chat_pipeline_inner(
                             (name, col.column_name) for col in table.columns
                             if col.column_name in table.display_columns and not col.is_sensitive
                         )
+        section_error: PipelineError | None = None
         for qi, bp, sq_text in query_items:
             try:
                 er = await guard_repair_execute_verify(
@@ -1122,9 +1231,18 @@ async def _run_chat_pipeline_inner(
                 llm_metas.extend(er.review_metas)
                 exec_results.append(er)
             except PipelineError as exc:
-                if not is_complex:
+                # One failed section of a record listing must not discard the others. Counts,
+                # single queries and security rejections still fail as a whole.
+                separable = (
+                    len(query_items) > 1 and not intent_res.count_target
+                    and isinstance(exc, (RepairExhausted, ExecutionFailed, QueryTimeout))
+                )
+                if not is_complex and not separable:
                     raise
-                failed_parts.append(f"{sq_text} ({exc.user_message})")
+                section_error = exc
+                failed_parts.append(f"{sq_text if is_complex else qi.title} ({exc.user_message})")
+        if not is_complex and section_error and not exec_results:
+            raise section_error
         if not is_complex and intent_res.count_grouping == "combined" and intent_res.count_target and len(query_items) != 1:
             raise RepairExhausted("A combined count requires one aggregate over the requested population.")
         if not is_complex and len(query_items) > 1 and output_fields:
@@ -1133,9 +1251,15 @@ async def _run_chat_pipeline_inner(
                 sources = query_sources(result.sql)
                 equivalent = sources | set().union(*(cache.view_sources.get(name, set()) for name in sources))
                 needed = {column for table, column in output_fields if table in equivalent}
-                if needed - {column.casefold() for column in result.columns}:
+                shown = {column.casefold() for column in result.columns}
+                # A lookup foreign key appears under its name without the `_id` suffix.
+                lookup_ids = {column for _, column in lookup_foreign_keys(cache.fks, cache.tables)}
+                if any(
+                    column not in shown and not (column in lookup_ids and column.removesuffix("_id") in shown)
+                    for column in needed
+                ):
                     raise RepairExhausted("A query in the combined response omitted required output fields.")
-        if not is_complex and not covers_batch_sources(
+        if not is_complex and not failed_parts and not covers_batch_sources(
             [er.sql for er in exec_results if not er.not_found_message], context["coverage"].combined_sources,
         ):
             raise RepairExhausted("The executed queries did not cover all required clinical sources.")
@@ -1214,6 +1338,10 @@ async def _run_chat_pipeline_inner(
     exact_cnt = next((er.exact_count for er in exec_results if er.exact_count is not None), None)
     auto_note = next((er.auto_corrected_note for er in exec_results if er.auto_corrected_note), None)
     all_warnings = [w for er in exec_results for w in er.warnings]
+    if link_out.vector_disabled or retrieval.vector_disabled:
+        vec_warn = "Vector scoring disabled: retrieval fell back to lexical/trigram matching."
+        if vec_warn not in all_warnings:
+            all_warnings.append(vec_warn)
     all_rewrites = [r for er in exec_results for r in er.rewrites]
     filters_with_links = filters.model_dump()
     if link_out.linked:

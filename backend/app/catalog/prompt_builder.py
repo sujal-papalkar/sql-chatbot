@@ -92,9 +92,18 @@ def _format_table_block(
         lines.append("  columns: " + ", ".join(col_strs))
     if t.display_columns:
         lines.append("  display_columns: " + ", ".join(t.display_columns))
-    fk_cols = [c.column_name for c in cols if c.is_fk and c.column_name.lower() not in ("patient_id", "clinic_id", "hospital_id", "created_by", "updated_by")]
+    col_names_lower = {c.column_name.lower() for c in cols if not c.is_sensitive}
+    name_parts = [c.column_name for c in cols if not c.is_sensitive and c.role == "name_part"]
+    if name_parts and "patient_name" not in col_names_lower:
+        lines.append(
+            f"  name_hint: no patient_name column; build as TRIM(CONCAT_WS(' ', {', '.join(name_parts)})) AS patient_name"
+        )
+    skip_fks = {"patient_id", "hospital_id", "created_by", "updated_by"}
+    if "clinic_name" in col_names_lower:
+        skip_fks.add("clinic_id")
+    fk_cols = [c.column_name for c in cols if c.is_fk and c.column_name.lower() not in skip_fks]
     if fk_cols:
-        lines.append("  fk_label_joins_required (LEFT JOIN master & select .name): " + ", ".join(fk_cols))
+        lines.append("  fk_label_joins_required (LEFT JOIN target & select its label/clinic_name column): " + ", ".join(fk_cols))
     if include_rules and t.reviewed and t.business_rules:
         lines.append("  BUSINESS RULES:")
         for br in t.business_rules[:4]:
@@ -178,6 +187,15 @@ def build_schema_prompt(
                 "If querying a unified view with a `stage` column, filter with stage = 'visit'. "
                 "Otherwise query visit tables/views (e.g. v_visit_all, v_latest_visit, *_visit_*) only, never baseline-only tables."
             )
+        if settings.nl2sql_broad_terms == "contains":
+            from app.llm.prompts import BROAD_TERM_RULE
+
+            parts.append(BROAD_TERM_RULE)
+        if settings.nl2sql_record_scope == "baseline":
+            parts.append(
+                "BASELINE DEPLOYMENT: every table in SCHEMA CONTEXT is a baseline source, whatever its name. "
+                "A visit_id on its rows does not make them follow-up data; never filter on visit_id to select baseline rows."
+            )
         active_set = {rt.table.table_name for rt in active_tables}
         if grounded_plan:
             parts.append("GROUNDED QUERY PLAN:\n" + json.dumps(grounded_plan, ensure_ascii=False))
@@ -199,10 +217,12 @@ def build_schema_prompt(
                 }
                 for concept, candidates in group_terms
             ]
-            parts.append(
-                "GROUP FILTERS (related labels are evidence, not a complete member list):\n"
-                + json.dumps(group_context, ensure_ascii=False)
+            header = (
+                "GROUP FILTERS (the clinic rule applies; related labels show where the names are):"
+                if settings.nl2sql_broad_terms == "contains"
+                else "GROUP FILTERS (related labels are evidence, not a complete member list):"
             )
+            parts.append(header + "\n" + json.dumps(group_context, ensure_ascii=False))
         if include_joins and retrieval.join_instructions:
             kept_joins = [
                 j for j in retrieval.join_instructions

@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import admin, chat, conversations, dev, feedback, files
 from app.catalog.builder import reconcile_catalog_schema_periodically, refresh_catalog_values_periodically
-from app.core.config import settings
+from app.core.config import settings, validate_startup_config
 from app.core.db import check_pgvector_production, check_readonly_role_security, close_pool, get_pool
 from app.core.logger import configure_logging, get_request_id, set_request_id
 
@@ -29,9 +29,22 @@ async def lifespan(_: FastAPI):
             "are per-process and assume a single Uvicorn worker.",
             workers,
         )
-    await get_pool()
+    validate_startup_config()
+    pool = await get_pool()
     await check_readonly_role_security()
     await check_pgvector_production()
+    try:
+        async with pool.acquire() as conn:
+            missing_embeds = await conn.fetchval(
+                "SELECT value FROM chatbot.catalog_meta WHERE key = 'tables_without_embeddings';"
+            )
+            if missing_embeds is not None and int(missing_embeds) > 0:
+                _log.warning(
+                    "Catalog has %s tables without embeddings; vector retrieval may be degraded.",
+                    missing_embeds,
+                )
+    except Exception:
+        pass
     maintenance_tasks = [
         asyncio.create_task(maintenance(interval))
         for maintenance, interval in (
@@ -86,5 +99,5 @@ app.include_router(conversations.router)
 app.include_router(admin.router)
 app.include_router(feedback.router)
 app.include_router(files.router)
-if settings.app_env.lower() == "dev":
-    app.include_router(dev.router)
+# The dev token route returns 404 unless APP_ENV=dev and the caller is on loopback.
+app.include_router(dev.router)

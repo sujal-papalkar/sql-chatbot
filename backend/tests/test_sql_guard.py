@@ -206,3 +206,56 @@ def test_clinic_scope_adversarial_ast_cases():
     )
     assert "clinic_id IN" not in out_admin
     assert "site_id IN" not in out_admin
+
+
+def test_required_patient_unqualified_anchor_in_join():
+    import sqlglot
+    from app.sql.guard import SQLSchemaError, _validate_required_patient
+
+    cats, one_to_many, sec = _sample_catalog()
+    # Unqualified patient_id is unambiguous when joining patient_master and dwc_baseline_current_medication
+    parsed = sqlglot.parse_one(
+        "SELECT pm.id FROM patient_master pm JOIN dwc_baseline_current_medication m ON pm.id = m.patient_id WHERE patient_id = 1",
+        read="postgres",
+    )
+    _validate_required_patient(parsed, cats, "patient_master", 1)
+
+    # Missing or mismatched patient ID still fails
+    bad = sqlglot.parse_one(
+        "SELECT pm.id FROM patient_master pm JOIN dwc_baseline_current_medication m ON pm.id = m.patient_id WHERE patient_id = 2",
+        read="postgres",
+    )
+    with pytest.raises(SQLSchemaError):
+        _validate_required_patient(bad, cats, "patient_master", 1)
+
+
+def test_view_lookup_join_without_fk_rejected_and_patient_root_allowed():
+    cats, one_to_many, sec = _sample_catalog()
+    cats["disease_subtype_master"] = CatalogTable(
+        table_name="disease_subtype_master",
+        schema_name="public",
+        kind="lookup",
+        columns=[
+            CatalogColumn(table_name="disease_subtype_master", column_name="id", data_type="INTEGER", is_pk=True),
+            CatalogColumn(table_name="disease_subtype_master", column_name="name", data_type="VARCHAR"),
+        ],
+    )
+    with pytest.raises(SQLGuardError):
+        validate_and_rewrite_sql(
+            "SELECT v.id FROM v_patient_unscoped v JOIN disease_subtype_master d ON v.id = d.id",
+            role="doctor",
+            catalog_tables=cats,
+            one_to_many_tables=one_to_many,
+            security_tables=sec,
+            patient_root="patient_master",
+        )
+    # Joining unified view to patient_root is allowed
+    out = validate_and_rewrite_sql(
+        "SELECT pm.id FROM v_patient_unscoped v JOIN patient_master pm ON v.id = pm.id",
+        role="doctor",
+        catalog_tables=cats,
+        one_to_many_tables=one_to_many,
+        security_tables=sec,
+        patient_root="patient_master",
+    )
+    assert "patient_master" in out

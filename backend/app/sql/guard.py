@@ -37,6 +37,27 @@ COLUMN_DENYLIST = {
     "salt", "secret", "token", "refresh_token", "api_key",
 }
 
+# Functions that sqlglot does not model as typed nodes (exp.Anonymous) are denied unless
+# listed here. This blocks server/admin functions such as pg_ls_dir, pg_read_file,
+# set_config, current_setting, dblink, lo_import and pg_terminate_backend.
+ALLOWED_ANONYMOUS_FUNCTIONS = {
+    "age", "date_part", "make_date", "make_interval", "to_date", "to_timestamp",
+    "justify_interval", "justify_days", "isfinite",
+    "split_part", "regexp_replace", "regexp_match", "position", "btrim", "ltrim", "rtrim",
+    "translate", "format", "lpad", "rpad", "left", "right", "strpos", "replace",
+    "string_to_array", "array_to_string", "array_length", "array_position", "cardinality",
+    "unnest", "jsonb_array_elements_text", "json_array_elements_text", "jsonb_build_object",
+    "json_build_object", "jsonb_agg", "json_agg", "jsonb_extract_path_text",
+    "width_bucket", "percentile_cont", "percentile_disc", "mode", "div", "mod", "trunc",
+    "similarity", "word_similarity", "unaccent", "bool_or", "bool_and", "every",
+}
+
+# Typed sqlglot nodes that expose server/session details and are never needed for clinical answers.
+FORBIDDEN_FUNCTION_NODES = tuple(
+    getattr(exp, name) for name in ("CurrentUser", "CurrentVersion", "CurrentSchema", "CurrentRole", "SessionUser")
+    if hasattr(exp, name)
+)
+
 ALLOWED_SPECIAL_IDENTIFIERS = {
     "year", "month", "day", "hour", "minute", "second",
     "quarter", "dow", "doy", "epoch", "current_date", "now",
@@ -318,7 +339,8 @@ def _validate_semantic_sql(
 
             # 7b. Reject ILIKE/LIKE in JOIN ON clause
             if list(on_expr.find_all(exp.ILike, exp.Like)):
-                raise SQLGuardError(
+                # A misplaced text filter is a query-shape error, not an access violation: repair it.
+                raise SQLSchemaError(
                     f"Do not use ILIKE/LIKE in JOIN ON for '{j_tbl}'; move text filters to WHERE."
                 )
 
@@ -381,6 +403,16 @@ def _validate_semantic_sql(
             allowed_low = [str(v).lower() for v in col_meta.allowed_values]
             if isinstance(node, exp.EQ):
                 ok = probe in allowed_low
+                if not ok:
+                    # A person name may differ only by a title ("Arvind Sharma" vs "Dr. Arvind Sharma").
+                    # Bind it to the stored value only when exactly one value matches.
+                    same = [
+                        str(v) for v in col_meta.allowed_values
+                        if _TITLE_PREFIX.sub("", str(v)).strip().lower() == _TITLE_PREFIX.sub("", probe).strip()
+                    ]
+                    if len(same) == 1:
+                        right.replace(exp.Literal.string(same[0]))
+                        ok = True
             else:
                 ok = any(probe in av for av in allowed_low)
             if not ok:
@@ -509,12 +541,17 @@ def _validate_required_patient(
         if match:
             column, value = match
             name = column.name.lower()
-            is_anchor = (column.table.lower(), name) in anchors if column.table else len(tables) == 1 and any(
-                anchor_name == name for _, anchor_name in anchors
+            is_anchor = (
+                (column.table.lower(), name) in anchors
+                if column.table
+                else sum(1 for _, anchor_name in anchors if anchor_name == name) == 1
             )
             if is_anchor and str(value.this) == str(patient_id):
                 return
     raise SQLSchemaError("The SQL must constrain the result to the resolved patient ID in WHERE.")
+
+
+_TITLE_PREFIX = re.compile(r"^\s*(?:dr|doctor|vaidya|prof|mr|mrs|ms)\.?\s+", re.IGNORECASE)
 
 
 def _reject_overlapping_fact_joins(
@@ -535,9 +572,17 @@ def _reject_overlapping_fact_joins(
                         continue
                     fields = {column.name.lower() for column in predicate.find_all(exp.Column)}
                     if "patient_id" in fields and fields <= {"id", "patient_id"}:
+                        source_columns = {c.column_name.lower() for c in catalog[source].columns}
+                        one_row = (
+                            f" {source} can hold several rows per patient: add {source}.is_primary = TRUE "
+                            "to keep one row each."
+                            if "is_primary" in source_columns else ""
+                        )
                         raise SQLSchemaError(
-                            f"The SQL joins overlapping fact sources {view} and {source} by patient only. "
-                            "Use one source covering the required fields or a verified record-level relationship."
+                            f"The SQL joins overlapping fact sources {view} and {source} by patient only; "
+                            f"{view} is built from {source}, so rows repeat. Remove {view} and read the needed "
+                            f"columns from {source} joined to the patient table by patient_id, or use {view} "
+                            f"alone if it already has every needed field.{one_row}"
                         )
 
 
@@ -589,6 +634,15 @@ def validate_and_rewrite_sql(
     for forbidden in (exp.Insert, exp.Update, exp.Delete, exp.Drop, exp.Create, exp.Alter, exp.Command):
         if list(parsed.find_all(forbidden)):
             raise SQLGuardError(f"Forbidden SQL operation: {forbidden.__name__}")
+
+    # Deny-by-default for functions sqlglot does not recognise (server/admin functions).
+    for fn in parsed.find_all(exp.Anonymous):
+        fname = str(fn.this or "").split(".")[-1].lower()
+        if fname not in ALLOWED_ANONYMOUS_FUNCTIONS:
+            raise SQLGuardError(f"Function '{fname}' is not allowed in clinical queries.")
+    if FORBIDDEN_FUNCTION_NODES:
+        for node in parsed.find_all(*FORBIDDEN_FUNCTION_NODES):
+            raise SQLGuardError(f"Function '{node.sql(dialect='postgres')}' is not allowed in clinical queries.")
 
     # Block SELECT *
     for star in parsed.find_all(exp.Star):
@@ -649,7 +703,10 @@ def validate_and_rewrite_sql(
                 if target_tbl and target_tbl in catalog_tables:
                     valid_set = {c.column_name.lower() for c in catalog_tables[target_tbl].columns if not c.is_sensitive}
                     if cname not in valid_set:
-                        raise SQLSchemaError(f"Column '{cname}' does not exist on table '{target_tbl}' (referenced as '{tbl_ref}.{cname}').")
+                        raise SQLSchemaError(
+                            f"Column '{cname}' does not exist on table '{target_tbl}' (referenced as '{tbl_ref}.{cname}'). "
+                            f"Its columns are: {', '.join(sorted(valid_set))}. Use only these."
+                        )
             else:
                 if cname not in select_aliases and all_valid_cols and cname not in all_valid_cols:
                     raise SQLSchemaError(f"Column '{cname}' does not exist on any referenced table.")
@@ -679,7 +736,7 @@ def validate_and_rewrite_sql(
     # Enforce explicit baseline/visit stage filter on unified views that expose `stage`
     if record_scope in ("baseline", "visit") and catalog_tables:
         for sel in parsed.find_all(exp.Select):
-            for tbl_node, _ in _direct_select_tables(sel):
+            for tbl_node, join_node in _direct_select_tables(sel):
                 tname = tbl_node.name.lower()
                 ct = catalog_tables.get(tname)
                 if not ct or ct.kind != "view":
@@ -688,9 +745,16 @@ def validate_and_rewrite_sql(
                     continue
                 alias = tbl_node.alias or tbl_node.name
                 where = sel.args.get("where")
+                # On the optional side of a LEFT JOIN the filter belongs in ON; in WHERE it
+                # would silently drop every row that has no match.
+                optional_on = (
+                    join_node.args.get("on")
+                    if join_node is not None and (join_node.side or "").upper() == "LEFT" else None
+                )
                 stage_values = {
                     str(value.this).lower()
-                    for predicate in _required_conjuncts(where.this if where else None)
+                    for clause in (where.this if where else None, optional_on)
+                    for predicate in _required_conjuncts(clause)
                     if (equality := _scoped_equality(predicate))
                     for column, value in (equality,)
                     if column.name.lower() == "stage"
@@ -701,8 +765,11 @@ def validate_and_rewrite_sql(
                 if stage_values:
                     continue
                 cond = exp.EQ(this=exp.column("stage", table=alias), expression=exp.Literal.string(record_scope))
-                existing_where = sel.args.get("where")
-                sel.set("where", exp.Where(this=_and_clause(existing_where.this if existing_where else None, cond)))
+                if optional_on is not None:
+                    join_node.set("on", _and_clause(optional_on, cond))
+                else:
+                    existing_where = sel.args.get("where")
+                    sel.set("where", exp.Where(this=_and_clause(existing_where.this if existing_where else None, cond)))
                 rw.append(f"Injected {alias}.stage = '{record_scope}'")
 
     # Rewrite COUNT(*) -> COUNT(DISTINCT pm.id) when counting patients across 1:N joins

@@ -16,7 +16,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from app.catalog.joins import METADATA_FK_COLUMNS, select_join_context
+from app.catalog.joins import METADATA_FK_COLUMNS, covered_by_views, select_join_context
 from app.catalog.models import BuiltPrompt, CatalogExample, CatalogFK, CatalogTable, RetrievalResult, RetrievedTable
 from app.core.config import settings
 from app.core.db import get_pool
@@ -83,6 +83,52 @@ class LRUSQLCache:
 sql_lru_cache = LRUSQLCache(max_size=settings.sql_cache_size)
 
 
+_MIN_RELATIVE_SCORE = 0.2
+
+
+def _drop_noise_tables(
+    ranked: list[str],
+    *,
+    table_of,
+    score_of,
+    required: set[str],
+    patient_root: str,
+    fks: list[CatalogFK] | None,
+) -> list[str]:
+    """Remove context that the guard would reject or that only adds noise to the SQL prompt.
+
+    - lookup/master tables beside a unified view when no selected base table has a declared
+      FK to them (the view already carries their labels; the guard rejects view-to-master joins);
+    - tables with zero rows, unless required or the top-ranked source;
+    - optional tables scoring far below the best candidate.
+    The patient root and resolved/required sources are always kept.
+    """
+    if not ranked:
+        return ranked
+    keep_always = set(required) | ({patient_root} if patient_root else set())
+    kinds = {name: table_of(name).kind for name in ranked}
+    has_view = any(kind == "view" for kind in kinds.values())
+    facts = {name for name, kind in kinds.items() if kind == "table"} | ({patient_root} if patient_root in kinds else set())
+    fk_targets = {fk.dst_table for fk in fks or [] if fk.src_table in facts}
+    top_name = max(ranked, key=score_of)
+    top_score = score_of(top_name) or 0.0
+
+    kept: list[str] = []
+    for name in ranked:
+        if name in keep_always:
+            kept.append(name)
+            continue
+        table = table_of(name)
+        if has_view and kinds[name] in ("lookup", "master") and name not in fk_targets:
+            continue
+        if table.row_count == 0 and name != top_name:
+            continue
+        if top_score > 0 and score_of(name) < _MIN_RELATIVE_SCORE * top_score:
+            continue
+        kept.append(name)
+    return kept
+
+
 async def prune_schema_candidates(
     *,
     original_question: str,
@@ -95,6 +141,7 @@ async def prune_schema_candidates(
     base_to_views: dict[str, list[str]] | None = None,
     required_tables: tuple[str, ...] = (),
     focused_tables: set[str] | None = None,
+    single_clinic: bool = True,
 ) -> tuple[RetrievalResult, LLMCallMeta | None]:
     """Keep resolved sources and use retrieval evidence to rank optional context."""
     by_name = {entry.table.table_name: entry for entry in retrieval.tables}
@@ -112,7 +159,15 @@ async def prune_schema_candidates(
         key=lambda name: by_name[name].score,
         reverse=True,
     )
-    ranked = list(dict.fromkeys([*required, *ranked]))[: max(max_tables, len(required))]
+    ranked = list(dict.fromkeys([*required, *ranked]))
+    ranked = _drop_noise_tables(
+        ranked,
+        table_of=lambda name: by_name[name].table if name in by_name else eligible_catalog[name],
+        score_of=lambda name: by_name[name].score if name in by_name else 0.5,
+        required=set(required),
+        patient_root=patient_root,
+        fks=fks,
+    )[: max(max_tables, len(required))]
     meta = None
     if fks is None:
         return retrieval.model_copy(update={"tables": [
@@ -137,11 +192,19 @@ async def prune_schema_candidates(
     names, instructions, clauses = select_join_context(
         ranked + lookups,
         fks,
-        allowed_tables=set(eligible_catalog),
+        allowed_tables=set(eligible_catalog) - covered_by_views(
+            ranked + lookups,
+            {view: {base for base, views in (base_to_views or {}).items() if view in views}
+             for view in {v for views in (base_to_views or {}).values() for v in views}},
+            patient_root,
+        ),
         patient_root=patient_root,
         view_names={name for name, table in eligible_catalog.items() if table.kind == "view"},
         limit=max(max_tables, len(required)) + 2,
         required_tables=set(required),
+        catalog=eligible_catalog,
+        base_to_views=base_to_views,
+        single_clinic=single_clinic,
     )
     tables = [
         by_name[name] if name in by_name else RetrievedTable(

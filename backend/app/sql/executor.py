@@ -20,7 +20,12 @@ from app.llm.client import LLMCallMeta, llm_client
 from app.llm.schemas import SQLIntentReview, SQLQueryItem
 from app.pii.guard import PIITokenizer
 from app.sql.guard import SQLGuardError, SQLSchemaError, validate_and_rewrite_sql
-from app.sql.projections import canonical_projection_aliases, filtered_display_fields, missing_projections
+from app.sql.projections import (
+    canonical_projection_aliases,
+    filtered_display_fields,
+    lookup_foreign_keys,
+    missing_projections,
+)
 from app.sql.repair import repair_sql
 from app.sql.verifier import verify_result
 
@@ -69,6 +74,7 @@ _CORRECTABLE_DB_ERRORS = {
     "42803": "Invalid grouping",
     "42804": "Incompatible data types",
     "42883": "Invalid operator or function signature",
+    "42P10": "Invalid column reference, such as ORDER BY outside a SELECT DISTINCT list",
 }
 
 
@@ -153,6 +159,159 @@ def _covers_source_groups(sql: str, required: tuple[frozenset[str], ...]) -> boo
     return covers_batch_sources([sql], required)
 
 
+# Columns whose filters the model tends to add on its own. A filter on one of these is only
+# kept when the question itself mentions the filtered value (by a stem of that value).
+_UNREQUESTED_FILTER_COLUMNS = {
+    "system": {"allopathy": ("allopath", "modern medicine", "english medicine"), "ayurvedic": ("ayurved", "nidan")},
+    # "Active patients" means active records, which is_active already enforces.
+    "current_patient_status": {"active": ("patient status", "current status", "currently active")},
+}
+
+
+def unrequested_watch_columns(question: str) -> set[str]:
+    """Watched columns the question gives no reason to filter on (none of their value stems appear)."""
+    q = (question or "").casefold()
+    return {
+        column for column, values in _UNREQUESTED_FILTER_COLUMNS.items()
+        if not any(stem in q for stems in values.values() for stem in stems)
+    }
+
+
+def unrequested_filters(sql: str, question: str) -> list[str]:
+    """Return `column = 'value'` filters on watched columns the question never asked for."""
+    try:
+        parsed = sqlglot.parse_one(sql, read="postgres")
+    except Exception:
+        return []
+    q = (question or "").casefold()
+    found: list[str] = []
+    for node in parsed.find_all(exp.EQ, exp.In):
+        column = node.this if isinstance(node, exp.In) else (
+            node.left if isinstance(node.left, exp.Column) else node.right
+        )
+        if not isinstance(column, exp.Column):
+            continue
+        cname = column.name.lower()
+        if cname not in _UNREQUESTED_FILTER_COLUMNS:
+            continue
+        values = node.expressions if isinstance(node, exp.In) else [node.right if column is node.left else node.left]
+        for value in values:
+            if not isinstance(value, exp.Literal) or not value.is_string:
+                continue
+            literal = str(value.this).casefold()
+            stems = (_UNREQUESTED_FILTER_COLUMNS[cname] or {}).get(literal) or (literal[:5],)
+            if not any(stem in q for stem in stems):
+                found.append(f"{cname} = '{value.this}'")
+    return found
+
+
+# Wording that asks to leave out records where the grouped field is empty.
+_ASKS_FOR_RECORDED = ("record", "known", "specified", "exclud", "missing", "available", "filled", "with a ")
+
+
+def strip_grouping_null_filters(sql: str, question: str) -> tuple[str, list[str]]:
+    """Keep the empty group of a breakdown unless the question asks to leave it out.
+
+    Only a plain AND-conjunct `column IS NOT NULL` of a WHERE clause is removed, and only
+    when the same SELECT groups by that column.
+    """
+    if any(word in (question or "").casefold() for word in _ASKS_FOR_RECORDED):
+        return sql, []
+    try:
+        parsed = sqlglot.parse_one(sql, read="postgres")
+    except Exception:
+        return sql, []
+    removed: list[str] = []
+    for node in list(parsed.find_all(exp.Is)):
+        negated = node.args.get("negate")
+        target = node
+        if isinstance(node.parent, exp.Not):
+            negated, target = not negated, node.parent
+        column = node.this
+        if not negated or not isinstance(column, exp.Column) or not isinstance(node.expression, exp.Null):
+            continue
+        parent = target.parent
+        while isinstance(parent, (exp.And, exp.Paren)):
+            parent = parent.parent
+        if not isinstance(parent, exp.Where):
+            continue
+        group = parent.parent.args.get("group") if parent.parent is not None else None
+        if group is None or column not in group.expressions:
+            continue
+        target.replace(exp.true())
+        removed.append(f"{column.name} IS NOT NULL")
+    return (parsed.sql(dialect="postgres"), removed) if removed else (sql, [])
+
+
+def strip_unrequested_filters(sql: str, question: str) -> tuple[str, list[str]]:
+    """Remove unrequested watched filters that are plain AND-conjuncts of a WHERE clause.
+
+    Filters under OR/NOT or outside WHERE are left for the repair step, because removing them
+    would change other conditions.
+    """
+    unwanted = set(unrequested_filters(sql, question))
+    if not unwanted:
+        return sql, []
+    try:
+        parsed = sqlglot.parse_one(sql, read="postgres")
+    except Exception:
+        return sql, []
+    removed: list[str] = []
+    for node in list(parsed.find_all(exp.EQ)):
+        column = node.left if isinstance(node.left, exp.Column) else node.right
+        value = node.right if column is node.left else node.left
+        if not isinstance(column, exp.Column) or not isinstance(value, exp.Literal):
+            continue
+        label = f"{column.name.lower()} = '{value.this}'"
+        if label not in unwanted:
+            continue
+        parent = node.parent
+        while isinstance(parent, (exp.And, exp.Paren)):
+            parent = parent.parent
+        if not isinstance(parent, exp.Where):
+            continue
+        node.replace(exp.true())
+        removed.append(label)
+    return (parsed.sql(dialect="postgres"), removed) if removed else (sql, [])
+
+
+def strip_visit_link_filters(sql: str) -> tuple[str, list[str]]:
+    """Remove `visit_id IS NULL` row restrictions for a baseline-only deployment.
+
+    The configured scope decides which sources are baseline, so a visit link on their rows
+    does not exclude them. Only plain AND-conjuncts are removed. A WHERE test on the optional
+    side of an outer join is an anti-join and is kept.
+    """
+    try:
+        parsed = sqlglot.parse_one(sql, read="postgres")
+    except Exception:
+        return sql, []
+    removed: list[str] = []
+    for node in list(parsed.find_all(exp.Is)):
+        column = node.this
+        if not isinstance(column, exp.Column) or column.name.lower() != "visit_id":
+            continue
+        if not isinstance(node.expression, exp.Null) or node.args.get("negate"):
+            continue
+        parent = node.parent
+        while isinstance(parent, (exp.And, exp.Paren)):
+            parent = parent.parent
+        if isinstance(parent, exp.Where):
+            select = parent.parent
+            optional = {
+                join.this.alias_or_name.lower()
+                for join in (select.args.get("joins") or [])
+                if (join.side or "").upper() in {"LEFT", "FULL"}
+            }
+            if column.table.lower() in optional:
+                continue
+        elif not isinstance(parent, exp.Join):
+            continue
+        removed.append(column.sql(dialect="postgres") + " IS NULL")
+        node.replace(exp.true())
+    return (parsed.sql(dialect="postgres"), removed) if removed else (sql, [])
+
+
 def _has_combined_count_shape(sql: str) -> bool:
     query = sqlglot.parse_one(sql, read="postgres")
     if not isinstance(query, exp.Select) or query.args.get("group") or query.args.get("having"):
@@ -197,6 +356,13 @@ async def guard_repair_execute_verify(
     async def validate(state: QueryExecutionState) -> QueryExecutionState:
         rewrites: list[str] = []
         candidate = pii.detokenize_sql(state["candidate"])
+        candidate, stripped = strip_unrequested_filters(candidate, f"{standalone_question} {intent_requirements}")
+        rewrites.extend(f"Removed unrequested filter {label}" for label in stripped)
+        candidate, null_filters = strip_grouping_null_filters(candidate, standalone_question)
+        rewrites.extend(f"Removed filter that hid the empty group: {label}" for label in null_filters)
+        if settings.nl2sql_record_scope == "baseline":
+            candidate, visit_filters = strip_visit_link_filters(candidate)
+            rewrites.extend(f"Removed visit-link filter {label}" for label in visit_filters)
         try:
             safe_sql = validate_and_rewrite_sql(
                 candidate,
@@ -229,7 +395,19 @@ async def guard_repair_execute_verify(
             return {"category": "The query omits a data source required for the requested combined clinic population."}
         if combined_count and not _has_combined_count_shape(safe_sql):
             return {"category": "The request requires one combined COUNT without top-level GROUP BY or HAVING."}
-        missing = _omitted_grounded_fields(safe_sql, required_fields or set(), catalog_tables, view_sources)
+        extra_filters = unrequested_filters(candidate, f"{standalone_question} {intent_requirements}")
+        if extra_filters:
+            return {"category": (
+                "The SQL adds filters the user did not request: " + ", ".join(extra_filters)
+                + ". Remove them and keep every requested condition."
+            )}
+        # A filter removed as unrequested cannot also be demanded as a grounded concept field;
+        # otherwise validation and repair would undo each other until repair is exhausted.
+        unrequested_columns = {label.split(" ", 1)[0] for label in stripped} | unrequested_watch_columns(
+            f"{standalone_question} {intent_requirements}"
+        )
+        grounded = {(table, column) for table, column in (required_fields or set()) if column.lower() not in unrequested_columns}
+        missing = _omitted_grounded_fields(safe_sql, grounded, catalog_tables, view_sources)
         if missing:
             fields = ", ".join(f"{table}.{column}" for table, column in sorted(missing))
             return {"category": f"The query omitted verified concept fields: {fields}"}
@@ -243,6 +421,7 @@ async def guard_repair_execute_verify(
             safe_sql = canonical_projection_aliases(safe_sql, canonical, catalog_tables, view_sources or {})
         omitted = missing_projections(
             safe_sql, (required_projections or set()) | canonical, catalog_tables, view_sources or {}, canonical=canonical,
+            lookups=lookup_foreign_keys(catalog_fks, catalog_tables),
         )
         if omitted:
             fields = ", ".join(f"{table}.{column}" for table, column in sorted(omitted))
@@ -266,6 +445,9 @@ async def guard_repair_execute_verify(
                 "Require both sections only if the user requested their intersection. "
                 "Check explicit negation and distinguish missing documentation from a recorded negative finding. "
                 "Return uncertain when equivalence cannot be established. Never infer missing clinical definitions."
+                + (" Clinic rule: a broad condition word covers every recorded label containing its stem, so "
+                   "matching it with ILIKE across the relevant sections is correct."
+                   if settings.nl2sql_broad_terms == "contains" else "")
             ),
             user_prompt=(
                 f"Question: {standalone_question}\nCandidate SQL: {state['candidate']}\n"

@@ -79,7 +79,7 @@ async def list_feedback(
             SELECT f.id, f.turn_id, f.user_id, f.rating, f.comment_tokenized,
                    f.review_status, f.reviewed_by, f.reviewed_at, f.corrected_sql,
                    f.promoted_example_id, f.created_at,
-                   t.standalone_question, tr.sql AS generated_sql
+                   t.standalone_question, t.sql->0->>'sql' AS generated_sql
             FROM chatbot.feedback f
             JOIN chatbot.turns t ON t.id = f.turn_id
             WHERE f.review_status = $1

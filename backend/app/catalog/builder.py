@@ -9,8 +9,10 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import re
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -177,9 +179,13 @@ def _classify_column_role(
     return "other"
 
 
-_TWIN_STEM_ALIASES = {
-    "chemo_radiation": "chemotherapy_radiation",
-}
+def _singular_token(token: str) -> str:
+    if len(token) > 4 and token.endswith("ies"):
+        return token[:-3] + "y"
+    # "diagnosis", "status" and "class" are singular already.
+    if len(token) > 3 and token.endswith("s") and not token.endswith(("ss", "is", "us")):
+        return token[:-1]
+    return token
 
 _IRREGULAR_FK_OVERRIDES = {
     "complications_id": "comorbidity_complication_master",
@@ -187,28 +193,103 @@ _IRREGULAR_FK_OVERRIDES = {
     "complication_id": "comorbidity_complication_master",
     "dosh_drushti_id": "dosha_drushti_master",
     "gradation_id": "disease_grading_master",
+    "side_effect_id": "medicine_side_effect_master",
 }
 
 
-def _normalize_twin_stem(stem: str) -> str:
-    s = stem.lower()
-    for k, v in _TWIN_STEM_ALIASES.items():
-        if k in s and v not in s:
-            s = s.replace(k, v)
-    return s
+def resolve_lookup_table(src_table: str, column: str, table_names: set[str]) -> str | None:
+    """Name the lookup a reference column points to, or None when no single table fits.
 
-
-def _detect_twin_group(table_name: str, all_tables: set[str]) -> str | None:
-    m = re.match(r"^([a-z]{2,5})_(.+)$", table_name.lower())
-    if not m:
+    A ``*_master`` table qualifies when its name holds every word of the column and its extra
+    words come from the source table's own name ("dwc_exam_acanthosis.site_ids" ->
+    "acanthosis_site_master"); ``<words>_master`` itself qualifies with no extra words.
+    Leading column words that appear in no lookup name ("other" in "other_finding_ids")
+    qualify the reference without naming its lookup, so they are ignored. A lookup may also
+    end in the schema's naming-convention word, the most common last word of lookup names
+    ("certificate_type_master" for "certificate_id"); it ranks below an exact or
+    source-qualified name. The caller still verifies stored values before trusting the link.
+    """
+    col = column.lower()
+    stem = col[:-4] if col.endswith("_ids") else col[:-3] if col.endswith("_id") else ""
+    lookups = {
+        name: name[: -len("_master")].split("_") for name in table_names if name.endswith("_master")
+    }
+    lookup_words = {word for words in lookups.values() for word in words}
+    endings = Counter(words[-1] for words in lookups.values() if len(words) > 1)
+    convention = endings.most_common(1)[0][0] if endings else None
+    words = [w for w in stem.split("_") if w]
+    while words and words[0] not in lookup_words:
+        words = words[1:]
+    if not words:
         return None
-    prefix, stem = m.group(1), _normalize_twin_stem(m.group(2))
-    # Only group if another prefix shares the normalized stem
-    for other in all_tables:
-        om = re.match(r"^([a-z]{2,5})_(.+)$", other.lower())
-        if om and om.group(1) != prefix and _normalize_twin_stem(om.group(2)) == stem:
-            return stem
-    return None
+    wanted = set(words)
+    context = set(src_table.lower().split("_"))
+    # A name qualified by the source table beats the plain name, which beats a convention variant.
+    scored: list[tuple[float, str]] = []
+    for name, ordered in lookups.items():
+        tokens = set(ordered)
+        extra = tokens - wanted
+        foreign = extra - context
+        if wanted <= tokens and (not foreign or (foreign == {convention} and ordered[-1] == convention)):
+            scored.append((len(extra - foreign) - 0.5 * len(foreign), name))
+    if not scored:
+        return None
+    scored.sort(reverse=True)
+    if len(scored) > 1 and scored[0][0] == scored[1][0]:
+        return None
+    return scored[0][1]
+
+
+def _normalize_twin_stem(stem: str) -> str:
+    # Clinics differ in plural endings ("visit_comorbidities" / "visit_comorbidity").
+    return "_".join(_singular_token(token) for token in stem.lower().split("_"))
+
+
+def _same_word(a: str, b: str) -> bool:
+    """Plural or derived spellings of one word ("medicines"/"medication", "chemo"/"chemotherapy")."""
+    a, b = _singular_token(a), _singular_token(b)
+    if a == b:
+        return True
+    shared = len(os.path.commonprefix([a, b]))
+    return shared >= 5 and shared >= 0.6 * min(len(a), len(b))
+
+
+# Twins whose names differ beyond plural endings must also share most of their columns.
+_TWIN_MIN_COLUMN_OVERLAP = 0.5
+
+
+def detect_twin_groups(columns_by_table: dict[str, set[str]]) -> dict[str, str]:
+    """Group the clinics' copies of one section ("rac_x" / "dwc_x") under a shared stem.
+
+    Names that match after plural endings always pair. Names that differ by a derived
+    spelling pair only when the columns agree and the match is unique on both sides.
+    """
+    split: dict[str, tuple[str, str]] = {}
+    for name in columns_by_table:
+        m = re.match(r"^([a-z]{2,5})_(.+)$", name.lower())
+        if m:
+            split[name] = (m.group(1), _normalize_twin_stem(m.group(2)))
+    prefixes_by_stem: dict[str, set[str]] = {}
+    for prefix, stem in split.values():
+        prefixes_by_stem.setdefault(stem, set()).add(prefix)
+    groups = {name: stem for name, (_, stem) in split.items() if len(prefixes_by_stem[stem]) > 1}
+
+    fuzzy: dict[str, list[str]] = {}
+    unpaired = [name for name in split if name not in groups]
+    for i, a in enumerate(unpaired):
+        for b in unpaired[i + 1:]:
+            (pa, sa), (pb, sb) = split[a], split[b]
+            ta, tb = sa.split("_"), sb.split("_")
+            if pa == pb or len(ta) != len(tb) or not all(_same_word(x, y) for x, y in zip(ta, tb)):
+                continue
+            ca, cb = columns_by_table[a], columns_by_table[b]
+            if ca and cb and len(ca & cb) / len(ca | cb) >= _TWIN_MIN_COLUMN_OVERLAP:
+                fuzzy.setdefault(a, []).append(b)
+                fuzzy.setdefault(b, []).append(a)
+    for a, partners in fuzzy.items():
+        if len(partners) == 1 and len(fuzzy[partners[0]]) == 1:
+            groups[a] = min(split[a][1], split[partners[0]][1])
+    return groups
 
 
 def _parse_view_branches(view_sql: str) -> list[list[str]]:
@@ -223,21 +304,54 @@ def _parse_view_branches(view_sql: str) -> list[list[str]]:
     except Exception:
         return []
 
-    cte_names = {c.alias_or_name.lower() for c in parsed.find_all(exp.CTE) if c.alias_or_name}
+    ctes = {c.alias_or_name.lower(): c.this for c in parsed.find_all(exp.CTE) if c.alias_or_name}
 
     def _flatten_union(node: exp.Expression) -> list[exp.Expression]:
         if isinstance(node, exp.Union):
             return _flatten_union(node.left) + _flatten_union(node.right)
+        if isinstance(node, exp.Subquery):
+            return _flatten_union(node.this)
         return [node]
 
-    branches = _flatten_union(parsed)
+    def _row_sources(node: exp.Expression, seen: frozenset[str] = frozenset()) -> list[str]:
+        """Tables the rows come from: FROM and JOIN sources, through derived tables and CTEs.
+        A table read only inside a SELECT-list or WHERE subquery supplies a value, not rows."""
+        names: list[str] = []
+        for branch in _flatten_union(node):
+            if not isinstance(branch, exp.Select):
+                continue
+            sources = [branch.args.get("from_") or branch.args.get("from"), *(branch.args.get("joins") or [])]
+            for source in filter(None, sources):
+                names += _source_names(source.this, seen)
+        return names
+
+    def _source_names(item: exp.Expression, seen: frozenset[str]) -> list[str]:
+        # PostgreSQL prints "FROM ((a JOIN b ON ...) JOIN c ON ...)": parenthesised joins
+        # arrive as nested wrappers around a table that carries the joins.
+        names: list[str] = []
+        while isinstance(item, (exp.Subquery, exp.Paren)) and not isinstance(item.this, (exp.Select, exp.Union)):
+            for join in item.args.get("joins") or []:
+                names += _source_names(join.this, seen)
+            item = item.this
+        if isinstance(item, exp.Subquery):
+            for join in item.args.get("joins") or []:
+                names += _source_names(join.this, seen)
+            return _row_sources(item.this, seen) + names
+        if isinstance(item, (exp.Select, exp.Union)):
+            return _row_sources(item, seen) + names
+        if isinstance(item, exp.Table) and item.name:
+            name = item.name.lower()
+            if name in ctes and name not in seen:
+                names = _row_sources(ctes[name], seen | {name}) + names
+            elif name not in ctes:
+                names.insert(0, name)
+            for join in item.args.get("joins") or []:
+                names += _source_names(join.this, seen)
+        return names
+
     out: list[list[str]] = []
-    for br in branches:
-        tbls = [
-            t.name.lower()
-            for t in br.find_all(exp.Table)
-            if t.name and t.name.lower() not in cte_names
-        ]
+    for br in _flatten_union(parsed):
+        tbls = _row_sources(br)
         if tbls:
             out.append(list(dict.fromkeys(tbls)))
     return out
@@ -460,11 +574,16 @@ async def build_catalog(
             )
 
         all_base_names = {tbl for (_, tbl) in grouped}
+        twin_groups = detect_twin_groups({
+            tbl: {c["name"] for c in info["cols"]} for (_, tbl), info in grouped.items() if info["relkind"] not in ("v", "m")
+        })
         tbl_schema_map = {tbl: s for (s, tbl) in grouped}
         existing_fk_keys = {
             (r["src_table"].lower(), r["src_column"].lower(), r["dst_table"].lower(), r["dst_column"].lower())
             for r in fk_rows
         }
+
+        inferred_fk_keys: set[tuple[str, str]] = set()
 
         def _add_inferred_fk(src_s: str, src_t: str, src_c: str, dst_t: str, dst_c: str = "id") -> None:
             if dst_t not in all_base_names or src_t == dst_t:
@@ -473,6 +592,7 @@ async def build_catalog(
             if k in existing_fk_keys:
                 return
             existing_fk_keys.add(k)
+            inferred_fk_keys.add((src_t, src_c))
             fk_rows.append(
                 {
                     "src_schema": src_s,
@@ -495,9 +615,10 @@ async def build_catalog(
                     _add_inferred_fk(s, tbl, cname, "clinic_master")
                 elif cname in _IRREGULAR_FK_OVERRIDES:
                     _add_inferred_fk(s, tbl, cname, _IRREGULAR_FK_OVERRIDES[cname])
-                elif cname.endswith("_id") and cname != "patient_id":
-                    stem = cname[:-3]
-                    _add_inferred_fk(s, tbl, cname, f"{stem}_master")
+                elif (cname.endswith("_id") or c["is_array"] and cname.endswith("_ids")) and cname != "patient_id":
+                    target = resolve_lookup_table(tbl, cname, all_base_names)
+                    if target:
+                        _add_inferred_fk(s, tbl, cname, target)
 
         fk_src_map = {(r["src_table"].lower(), r["src_column"].lower()): r["dst_table"].lower() for r in fk_rows}
         fk_src_set = set(fk_src_map.keys())
@@ -591,6 +712,46 @@ async def build_catalog(
             if any(c["name"] == "patient_id" for c in info["cols"]):
                 _add_inferred_fk(s, tbl, "patient_id", patient_root_tbl, pr_pk_col)
 
+        # ARRAY(integer) reference columns have no database constraint. Keep an inferred array
+        # relationship only when every stored element exists in the target key column.
+        array_columns = {
+            (tbl, c["name"]) for (_, tbl), info in grouped.items() if info["relkind"] not in ("v", "m")
+            for c in info["cols"] if c["is_array"]
+        }
+
+        def _quote(identifier: str) -> str:
+            return '"' + identifier.replace('"', '""') + '"'
+
+        verified_fk_rows = []
+        for r in fk_rows:
+            src_t, src_c = r["src_table"].lower(), r["src_column"].lower()
+            is_array_ref = (src_t, src_c) in array_columns
+            if not is_array_ref and (src_t, src_c) not in inferred_fk_keys:
+                verified_fk_rows.append(r)  # declared by the database
+                continue
+            # An inferred link is kept only when every stored value exists in the target key.
+            values = (
+                f"FROM {_quote(r['src_schema'])}.{_quote(src_t)} s "
+                f"CROSS JOIN LATERAL unnest(s.{_quote(src_c)}) AS element(value) "
+                if is_array_ref else
+                f"FROM (SELECT s.{_quote(src_c)} AS value FROM {_quote(r['src_schema'])}.{_quote(src_t)} s) element "
+            )
+            try:
+                has_orphans = await conn.fetchval(
+                    f"SELECT EXISTS (SELECT 1 {values}"
+                    "WHERE element.value IS NOT NULL AND NOT EXISTS ("
+                    f"SELECT 1 FROM {_quote(r['dst_schema'])}.{_quote(r['dst_table'].lower())} d "
+                    f"WHERE d.{_quote(r['dst_column'].lower())} = element.value));"
+                )
+            except Exception as exc:
+                logger.warning("Inferred relationship %s.%s -> %s not verified: %s", src_t, src_c, r["dst_table"], type(exc).__name__)
+                continue
+            if has_orphans:
+                logger.warning("Inferred relationship %s.%s -> %s dropped: unmatched values.", src_t, src_c, r["dst_table"])
+                continue
+            verified_fk_rows.append({**r, "is_one_to_many": True} if is_array_ref else r)
+        fk_rows = verified_fk_rows
+
         fk_src_map = {(r["src_table"].lower(), r["src_column"].lower()): r["dst_table"].lower() for r in fk_rows}
         fk_src_set = set(fk_src_map.keys())
         fk_dst_tables = {r["dst_table"].lower() for r in fk_rows}
@@ -626,7 +787,7 @@ async def build_catalog(
             else:
                 kind = "table"
 
-            twin_grp = _detect_twin_group(tbl, all_base_names) if kind == "table" else None
+            twin_grp = twin_groups.get(tbl) if kind == "table" else None
             if twin_grp:
                 twin_groups_seen.setdefault(twin_grp, []).append(fq)
 
@@ -774,10 +935,15 @@ async def build_catalog(
                     )
                     async with sem:
                         try:
+                            model = settings.intent_model or "gpt-4o-mini"
+                            # GPT-6 models reject max_tokens/temperature and count reasoning in the limit.
+                            limits = (
+                                {"max_completion_tokens": 220 + settings.llm_reasoning_headroom_tokens}
+                                if model.startswith("gpt-6") else {"temperature": 0.0, "max_tokens": 220}
+                            )
                             resp = await client.chat.completions.create(
-                                model=settings.intent_model or "gpt-4o-mini",
-                                temperature=0.0,
-                                max_tokens=220,
+                                model=model,
+                                **limits,
                                 messages=[
                                     {"role": "system", "content": "You summarize clinical PostgreSQL tables concisely for NL2SQL retrieval."},
                                     {"role": "user", "content": prompt_txt},
@@ -837,6 +1003,20 @@ async def build_catalog(
             )
             print(summary_msg)
             logger.info(summary_msg)
+            if failed_embed_ids:
+                fail_ratio = len(failed_embed_ids) / max(1, len(table_records))
+                if fail_ratio > 0.05:
+                    raise RuntimeError(
+                        f"Catalog embedding failed for {len(failed_embed_ids)}/{len(table_records)} "
+                        f"tables ({fail_ratio:.1%} > 5%); aborting catalog publish. "
+                        f"Failed tables: {failed_embed_ids[:20]}"
+                    )
+                logger.error(
+                    "EMBEDDING DEGRADED: %d/%d tables failed to embed: %s",
+                    len(failed_embed_ids),
+                    len(table_records),
+                    failed_embed_ids,
+                )
 
         # Generate proposed unified views file for twin groups missing a v_* view,
         # and audit existing v_* views for unexposed clinical columns on covered base tables.
@@ -1056,6 +1236,7 @@ async def build_catalog(
                 await conn.executemany(
                     "UPDATE chatbot.catalog_columns SET embedding = $3 WHERE table_name = $1 AND column_name = $2;",
                     [(table, column, vector) for (table, column), vector in column_embeddings.items()],
+                    timeout=120.0,
                 )
 
             await conn.execute("DELETE FROM chatbot.catalog_fks;")
@@ -1194,6 +1375,20 @@ async def build_catalog(
                 )
             else:
                 logger.warning("Catalog version NOT marked complete due to %d failed embeddings.", len(failed_embed_ids))
+            missing_embed_count = int(
+                await conn.fetchval(
+                    "SELECT COUNT(*) FROM chatbot.catalog_tables WHERE embedding IS NULL AND kind <> 'security';"
+                )
+                or 0
+            )
+            await conn.execute(
+                """
+                INSERT INTO chatbot.catalog_meta (key, value, updated_at)
+                VALUES ('tables_without_embeddings', $1, now())
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+                """,
+                str(missing_embed_count),
+            )
             await build_catalog_vocab(conn)
 
     return {

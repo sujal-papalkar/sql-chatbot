@@ -1,0 +1,236 @@
+# DRAFT baseline-only golden set (needs human review before it is used for scoring).
+# Expected values are aggregates/row counts from the database at drafting time; rescore from expected_sql after data changes.
+# scalar: compare the number. patient_set: compare the distinct patient ids. rows: compare grouped rows.
+# Keep this file out of learning and prompt examples.
+
+- id: bl_01
+  category: demographics
+  scope: baseline
+  question: How many active patients are registered?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (TRUE)
+  cross_check_sql: SELECT COUNT(DISTINCT patient_id) FROM v_patient_summary WHERE is_active
+  expected_value: 20
+  cross_check_agrees: true
+- id: bl_02
+  category: demographics
+  scope: baseline
+  question: How many active female patients are there?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (pm.gender ILIKE 'female')
+  cross_check_sql: SELECT COUNT(DISTINCT patient_id) FROM v_patient_summary WHERE is_active AND gender ILIKE 'female'
+  expected_value: 14
+  cross_check_agrees: true
+- id: bl_03
+  category: demographics
+  scope: baseline
+  question: Count active patients by marital status
+  expected_status: ok
+  compare: rows
+  expected_sql: SELECT COALESCE(m.name, d.name, 'Not recorded') AS marital_status, COUNT(*) AS total FROM patient_master pm LEFT JOIN marital_status_master m ON m.id = pm.marital_status_id LEFT JOIN LATERAL (SELECT x.name FROM (SELECT patient_id, marital_status_id, is_active FROM dwc.dwc_baseline_personal_medical_details UNION ALL SELECT patient_id, marital_status_id, is_active FROM rac.rac_baseline_personal_medical_details) b JOIN marital_status_master x ON x.id = b.marital_status_id WHERE b.patient_id = pm.id AND b.is_active LIMIT 1) d ON TRUE WHERE pm.is_active GROUP BY 1
+  review_note: Assumes the patient master value is used when it matches the marital status list, else the baseline personal details value. To be confirmed.
+  expected_row_count: 3
+- id: bl_04
+  category: comorbidity
+  scope: baseline
+  question: How many patients have diabetes as a baseline comorbidity?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_comorbidities t JOIN comorbidity_master m ON m.id = t.comorbidity_id WHERE t.patient_id = pm.id AND t.is_active AND m.name ILIKE '%diabet%') OR EXISTS (SELECT 1 FROM rac.rac_baseline_comorbidities t JOIN comorbidity_master m ON m.id = t.comorbidity_id WHERE t.patient_id = pm.id AND t.is_active AND m.name ILIKE '%diabet%'))
+  cross_check_sql: SELECT COUNT(DISTINCT v.patient_id) FROM v_comorbidity_all v JOIN patient_master pm ON pm.id = v.patient_id WHERE pm.is_active AND v.stage = 'baseline' AND v.comorbidity_name ILIKE '%diabet%'
+  review_note: 'Clinical decision needed: counts any comorbidity label containing ''diabet''.'
+  expected_value: 3
+  cross_check_agrees: true
+- id: bl_05
+  category: comorbidity
+  scope: baseline
+  question: List patients with hypertension as a baseline comorbidity
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_comorbidities t JOIN comorbidity_master m ON m.id = t.comorbidity_id WHERE t.patient_id = pm.id AND t.is_active AND m.name ILIKE '%hypertens%') OR EXISTS (SELECT 1 FROM rac.rac_baseline_comorbidities t JOIN comorbidity_master m ON m.id = t.comorbidity_id WHERE t.patient_id = pm.id AND t.is_active AND m.name ILIKE '%hypertens%'))
+  cross_check_sql: SELECT COUNT(DISTINCT v.patient_id) FROM v_comorbidity_all v JOIN patient_master pm ON pm.id = v.patient_id WHERE pm.is_active AND v.stage = 'baseline' AND v.comorbidity_name ILIKE '%hypertens%'
+  review_note: Counts any comorbidity label containing 'hypertens'.
+  expected_row_count: 2
+  cross_check_agrees: true
+- id: bl_06
+  category: comorbidity
+  scope: baseline
+  question: How many patients have at least one baseline comorbidity?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_comorbidities t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_comorbidities t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  cross_check_sql: SELECT COUNT(DISTINCT v.patient_id) FROM v_comorbidity_all v JOIN patient_master pm ON pm.id=v.patient_id WHERE pm.is_active AND v.stage='baseline'
+  expected_value: 6
+  cross_check_agrees: true
+- id: bl_07
+  category: comorbidity
+  scope: baseline
+  question: Which patients have both diabetes and hypertension at baseline?
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND ((EXISTS (SELECT 1 FROM dwc.dwc_baseline_comorbidities t JOIN comorbidity_master m ON m.id = t.comorbidity_id WHERE t.patient_id = pm.id AND t.is_active AND m.name ILIKE '%diabet%') OR EXISTS (SELECT 1 FROM rac.rac_baseline_comorbidities t JOIN comorbidity_master m ON m.id = t.comorbidity_id WHERE t.patient_id = pm.id AND t.is_active AND m.name ILIKE '%diabet%')) AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_comorbidities t JOIN comorbidity_master m ON m.id = t.comorbidity_id WHERE t.patient_id = pm.id AND t.is_active AND m.name ILIKE '%hypertens%') OR EXISTS (SELECT 1 FROM rac.rac_baseline_comorbidities t JOIN comorbidity_master m ON m.id = t.comorbidity_id WHERE t.patient_id = pm.id AND t.is_active AND m.name ILIKE '%hypertens%')))
+  expected_row_count: 1
+- id: bl_08
+  category: comorbidity
+  scope: baseline
+  question: How many patients have no baseline comorbidity recorded?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (NOT (EXISTS (SELECT 1 FROM dwc.dwc_baseline_comorbidities t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_comorbidities t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE)))
+  review_note: '''Not recorded'' is not the same as a confirmed absence.'
+  expected_value: 14
+- id: bl_09
+  category: diagnosis
+  scope: baseline
+  question: Show baseline allopathy diagnoses of patients
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_allopathy_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_allopathy_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  cross_check_sql: SELECT COUNT(DISTINCT v.patient_id) FROM v_diagnosis_all v JOIN patient_master pm ON pm.id=v.patient_id WHERE pm.is_active AND v.stage='baseline' AND v.system='allopathy'
+  expected_row_count: 8
+  cross_check_agrees: true
+- id: bl_10
+  category: diagnosis
+  scope: baseline
+  question: Show baseline ayurvedic diagnoses of patients
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_ayurvedic_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_ayurvedic_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  cross_check_sql: SELECT COUNT(DISTINCT v.patient_id) FROM v_diagnosis_all v JOIN patient_master pm ON pm.id=v.patient_id WHERE pm.is_active AND v.stage='baseline' AND v.system='ayurvedic'
+  expected_row_count: 6
+  cross_check_agrees: true
+- id: bl_11
+  category: diagnosis
+  scope: baseline
+  question: How many patients have both an allopathy and an ayurvedic diagnosis at baseline?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND ((EXISTS (SELECT 1 FROM dwc.dwc_baseline_allopathy_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_allopathy_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE)) AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_ayurvedic_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_ayurvedic_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE)))
+  expected_value: 6
+- id: bl_12
+  category: diagnosis
+  scope: baseline
+  question: How many RAC patients have a baseline allopathy diagnosis?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM rac.rac_baseline_allopathy_diagnosis t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  expected_value: 3
+- id: bl_13
+  category: medication
+  scope: baseline
+  question: How many patients have current medications recorded at baseline?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_current_medication t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_current_medicines t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  review_note: Uses both clinic tables; v_medication_all omits RAC.
+  expected_value: 4
+- id: bl_14
+  category: medication
+  scope: baseline
+  question: List RAC patients with baseline current medicines
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM rac.rac_baseline_current_medicines t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  expected_row_count: 1
+- id: bl_15
+  category: history
+  scope: baseline
+  question: How many patients have a baseline past medical history?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_past_medical_history t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_past_medical_history t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  expected_value: 1
+- id: bl_16
+  category: history
+  scope: baseline
+  question: Which patients have a history of present illness recorded at baseline?
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_history_present_illness t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_history_present_illness t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  expected_row_count: 2
+- id: bl_17
+  category: history
+  scope: baseline
+  question: How many patients have personal medical details recorded at baseline?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_personal_medical_details t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_personal_medical_details t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  expected_value: 6
+- id: bl_18
+  category: history
+  scope: baseline
+  question: How many patients have a surgical history?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_surgical_history t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_surgical_history t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  review_note: Structured surgical tables only; free-text notes excluded.
+  expected_value: 0
+- id: bl_19
+  category: array_lookup
+  scope: baseline
+  question: Which patients have a weight loss reason recorded at baseline?
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_weight_history t  WHERE t.patient_id = pm.id AND t.is_active AND cardinality(t.weight_loss_reason_id) > 0))
+  expected_row_count: 0
+- id: bl_20
+  category: array_lookup
+  scope: baseline
+  question: How many patients have other therapies (pathies) recorded at baseline?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM rac.rac_baseline_other_pathies t  WHERE t.patient_id = pm.id AND t.is_active AND cardinality(t.therapy_pathy_id) > 0))
+  expected_value: 0
+- id: bl_21
+  category: array_lookup
+  scope: baseline
+  question: List patients with their contraceptive methods
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_contraceptive_use t  WHERE t.patient_id = pm.id AND t.is_active AND cardinality(t.contraceptive_method_id) > 0))
+  review_note: Source table is currently empty.
+  expected_row_count: 0
+- id: bl_22
+  category: obstetric
+  scope: baseline
+  question: How many patients have a baseline obstetric history?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_baseline_obstetric_history t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE) OR EXISTS (SELECT 1 FROM rac.rac_baseline_obstetric_history t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  expected_value: 1
+- id: bl_23
+  category: lifestyle
+  scope: baseline
+  question: Which patients have a working pattern recorded?
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_lifestyle_working_pattern t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  review_note: Confirmed that diet and lifestyle rows count as baseline even when they carry a visit_id.
+  expected_row_count: 2
+- id: bl_24
+  category: lifestyle
+  scope: baseline
+  question: How many patients have exercise (vyayam) details recorded?
+  expected_status: ok
+  compare: scalar
+  expected_sql: SELECT COUNT(DISTINCT pm.id) AS total FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_lifestyle_vyayam t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  review_note: Confirmed that diet and lifestyle rows count as baseline even when they carry a visit_id.
+  expected_value: 1
+- id: bl_25
+  category: diet
+  scope: baseline
+  question: Which patients have fruit consumption recorded in their diet history?
+  expected_status: ok
+  compare: patient_set
+  expected_sql: SELECT pm.id AS patient_id FROM patient_master pm WHERE pm.is_active AND (EXISTS (SELECT 1 FROM dwc.dwc_diet_fruits t  WHERE t.patient_id = pm.id AND t.is_active AND TRUE))
+  review_note: Confirmed that diet and lifestyle rows count as baseline even when they carry a visit_id.
+  expected_row_count: 1
+- id: bl_26
+  category: scope
+  scope: baseline
+  question: Show diagnoses recorded at follow-up visits
+  expected_status: could_not_answer
+  expected_reason_code: record_scope_unsupported
+  compare: status_only

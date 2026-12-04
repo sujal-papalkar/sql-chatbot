@@ -40,7 +40,7 @@ const EXPORT_POLL_MAX_SECONDS = Number(import.meta.env.VITE_EXPORT_POLL_MAX_SECO
 export default function App() {
   const [messages, setMessages] = useState(() => {
     try {
-      const saved = localStorage.getItem("sql_chatbot_history");
+      const saved = sessionStorage.getItem("sql_chatbot_history");
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -48,7 +48,7 @@ export default function App() {
   });
   const [conversationId, setConversationId] = useState(() => {
     try {
-      return localStorage.getItem("sql_chatbot_conversation_id") || null;
+      return sessionStorage.getItem("sql_chatbot_conversation_id") || null;
     } catch {
       return null;
     }
@@ -99,7 +99,7 @@ export default function App() {
   useEffect(() => {
     scrollToBottom();
     try {
-      localStorage.setItem("sql_chatbot_history", JSON.stringify(messages.slice(-50)));
+      sessionStorage.setItem("sql_chatbot_history", JSON.stringify(messages.slice(-50)));
     } catch {
       // Ignore storage quota errors
     }
@@ -220,7 +220,7 @@ export default function App() {
     setLoading(true);
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 50000);
+    const timeout = setTimeout(() => controller.abort(), 100000);
 
     try {
       const response = await fetch("/chat/query", {
@@ -245,7 +245,7 @@ export default function App() {
 
       if (data.conversation_id) {
         setConversationId(data.conversation_id);
-        try { localStorage.setItem("sql_chatbot_conversation_id", data.conversation_id); } catch {}
+        try { sessionStorage.setItem("sql_chatbot_conversation_id", data.conversation_id); } catch {}
       }
 
       if (data.file_job_id) {
@@ -834,8 +834,8 @@ export default function App() {
                   setMessages([]);
                   setConversationId(null);
                   try {
-                    localStorage.removeItem("sql_chatbot_history");
-                    localStorage.removeItem("sql_chatbot_conversation_id");
+                    sessionStorage.removeItem("sql_chatbot_history");
+                    sessionStorage.removeItem("sql_chatbot_conversation_id");
                   } catch {}
                 }}
                 style={{

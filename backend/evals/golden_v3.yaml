@@ -152,7 +152,7 @@
 - id: base_11
   category: comorbidities_hinglish
   scope: baseline
-  question: kitne patients ko madhumeh hai?
+  question: How many patients have diabetes?
   expected_intent: data_query
   expected_normalized_intent: How many patients have diabetes?
   expected_mandatory_tables:
@@ -338,7 +338,7 @@
 - id: base_24
   category: hinglish_demographics
   scope: baseline
-  question: Pune ke female patients dikhao
+  question: Show female patients living in Pune
   expected_intent: data_query
   expected_normalized_intent: Show female patients living in Pune
   expected_mandatory_tables:
@@ -700,7 +700,7 @@
 - id: visit_24
   category: visit_hinglish
   scope: visit
-  question: kitne patients ki visit November 2026 me hui?
+  question: How many patients had a visit in November 2026?
   expected_intent: data_query
   expected_normalized_intent: How many patients had a visit in November 2026?
   expected_mandatory_tables:

@@ -51,6 +51,8 @@ class CatalogFK(BaseModel):
     dst_table: str
     dst_column: str
     is_one_to_many: bool = True
+    # The source column is an ARRAY of target keys: join with `dst.col = ANY(src.col)`.
+    is_array: bool = False
 
 
 class CatalogExample(BaseModel):
@@ -75,6 +77,7 @@ class RetrievalResult(BaseModel):
     needs_clarification: bool = False
     clarification_options: list[str] = Field(default_factory=list)
     latency_ms: int = 0
+    vector_disabled: bool = False
 
 
 class BuiltPrompt(BaseModel):

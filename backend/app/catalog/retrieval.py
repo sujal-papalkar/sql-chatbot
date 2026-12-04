@@ -12,6 +12,7 @@ expands join paths via catalog_fks, and returns top <= 8 tables with confidence.
 from __future__ import annotations
 
 import fnmatch
+from pathlib import Path
 import logging
 import re
 import time
@@ -21,7 +22,7 @@ from typing import Any
 
 import numpy as np
 
-from app.catalog.joins import METADATA_FK_COLUMNS, select_join_context
+from app.catalog.joins import METADATA_FK_COLUMNS, covered_by_views, select_join_context
 from app.catalog.models import (
     is_narrative_field,
     CatalogColumn,
@@ -119,6 +120,18 @@ def detect_record_scope(question: str) -> str | None:
     if has_visit and not has_base:
         return "visit"
     return None
+
+
+def effective_record_scope(question: str) -> str | None:
+    """Return the configured fixed record scope, or the scope stated in the question."""
+    return settings.nl2sql_record_scope or detect_record_scope(question)
+
+
+def record_scope_conflict(question: str) -> str | None:
+    """Return the requested scope when it contradicts the configured fixed record scope."""
+    fixed = settings.nl2sql_record_scope
+    requested = detect_record_scope(question)
+    return requested if fixed and requested and requested != fixed else None
 
 
 async def _ensure_cache_loaded() -> _CatalogCache:
@@ -238,6 +251,10 @@ async def _ensure_cache_loaded() -> _CatalogCache:
             dst_table=fr["dst_table"],
             dst_column=fr["dst_column"],
             is_one_to_many=bool(fr["is_one_to_many"]),
+            is_array=any(
+                column.column_name == fr["src_column"] and column.is_array
+                for column in (tables[fr["src_table"]].columns if fr["src_table"] in tables else [])
+            ),
         )
         for fr in fk_rows
     ]
@@ -313,7 +330,30 @@ async def get_one_to_many_tables() -> set[str]:
     return c.one_to_many_tables
 
 
+_scope_file_cache: tuple[str, float, frozenset[str]] | None = None
+
+
+def _load_scope_file(path: str) -> frozenset[str]:
+    """Read an exact table list (one name per line, '#' comments), cached by modification time."""
+    global _scope_file_cache
+    mtime = Path(path).stat().st_mtime
+    if _scope_file_cache and _scope_file_cache[:2] == (path, mtime):
+        return _scope_file_cache[2]
+    names = frozenset(
+        line.split("#", 1)[0].strip().split(".")[-1].lower()
+        for line in Path(path).read_text(encoding="utf-8").splitlines()
+    ) - {""}
+    _scope_file_cache = (path, mtime, names)
+    return names
+
+
 def get_scoped_tables(cache: _CatalogCache) -> set[str] | None:
+    if settings.catalog_scope_file:
+        listed = _load_scope_file(settings.catalog_scope_file)
+        absent = sorted(listed - set(cache.tables))
+        if absent:
+            logger.warning("Scope file lists %d names missing from the catalog: %s", len(absent), absent[:10])
+        return {t for t in listed if t in cache.tables and cache.tables[t].kind != "security"}
     raw = (getattr(settings, "catalog_scope_patterns", "") or "").strip()
     if not raw:
         return None
@@ -357,7 +397,7 @@ async def retrieve_schema(
     q_content_stems = {w for w in q_stems if w not in _RETRIEVAL_STOPWORDS}
     if not q_content_stems:
         q_content_stems = q_stems
-    record_scope = detect_record_scope(combined_q)
+    record_scope = effective_record_scope(combined_q)
 
     rrf_scores: dict[str, float] = {}
     evidence: dict[str, list[str]] = {}
@@ -472,11 +512,16 @@ async def retrieve_schema(
         except Exception:
             return []
 
+    vector_disabled = False
     async def _fetch_embedding_and_semantic_columns():
-        nonlocal query_embedding
+        nonlocal query_embedding, vector_disabled
         if not semantic_retrieval:
             return []
-        if query_embedding is None and cache.emb_matrix is not None and (settings.openai_api_key or "").strip():
+        if cache.emb_matrix is None:
+            vector_disabled = True
+            logger.warning("Vector scoring disabled: no table embeddings in catalog cache.")
+            return []
+        if query_embedding is None and (settings.openai_api_key or "").strip():
             try:
                 from app.llm.client import llm_client
                 query_embedding = await asyncio.wait_for(
@@ -485,6 +530,8 @@ async def retrieve_schema(
             except Exception:
                 query_embedding = None
         if not query_embedding:
+            vector_disabled = True
+            logger.warning("Vector scoring disabled: query embedding unavailable.")
             return []
         try:
             pool = await get_pool()
@@ -667,6 +714,7 @@ async def retrieve_schema(
             needs_clarification=True,
             clarification_options=domain_opts or ["Patient summary", "Clinical records"],
             latency_ms=int((time.perf_counter() - t0) * 1000),
+            vector_disabled=vector_disabled,
         )
 
     # 6. View lineage replacement (B5): replace covered base tables with their unified view
@@ -730,10 +778,13 @@ async def retrieve_schema(
     final_names, join_instructions, join_sql_clauses = select_join_context(
         selected_names[:leading] + masters + selected_names[leading:],
         cache.fks,
-        allowed_tables=eligible,
+        allowed_tables=eligible - covered_by_views(selected_names, cache.view_sources, root),
         patient_root=root,
         view_names=view_names,
         limit=limit,
+        catalog=cache.tables,
+        base_to_views=cache.base_to_views,
+        single_clinic=bool(clinic_explicit),
     )
 
     retrieved = [
@@ -765,6 +816,7 @@ async def retrieve_schema(
         confidence=confidence,
         needs_clarification=False,
         latency_ms=latency_ms,
+        vector_disabled=vector_disabled,
     )
 
 
@@ -850,6 +902,7 @@ class RetrievalRequest:
     sections: list[QuerySection]
     eligible_catalog: dict[str, CatalogTable]
     view_sources: dict[str, set[str]]
+    clinic: str | None = None
 
 
 async def ground(
@@ -871,7 +924,9 @@ async def ground(
         for entry in selected.tables:
             merged.setdefault(entry.table.table_name, entry)
         selected = previous.model_copy(update={"tables": list(merged.values())})
-    return cover_query_sections(selected, request.sections, request.eligible_catalog, request.view_sources)
+    return cover_query_sections(
+        selected, request.sections, request.eligible_catalog, request.view_sources, clinic=request.clinic,
+    )
 
 
 def context_route(*, missing: tuple[str, ...], expansions: int, limit: int, ambiguous: bool) -> str:

@@ -148,16 +148,29 @@ async def _load_patient_schema(conn) -> _PatientSchemaInfo | None:
     )
 
 
+# A person named right after one of these words is staff, not a patient. Up to two unmasked
+# name words may sit in between, e.g. "doctor Arvind <PERSON_3>" when only the surname was masked.
+_STAFF_NAME = re.compile(
+    r"\b(?:dr\.?|doctor|physician|consultant|vaidya)\s+"
+    r"(?:(?!(?:of|for|to|is|was|the|a|an|assigned|patient|patients)\b)[A-Za-z.']+\s+){0,2}(<PERSON_\d+>)",
+    re.IGNORECASE,
+)
+
+
 async def resolve_patients_before_sql(
     pii: PIITokenizer,
     safe_question: str,
     *,
     allowed_clinic_ids: list[int] | None = None,
+    staff_context: str = "",
 ) -> PatientResolutionResult:
+    # The user's own wording decides who is staff; a rewritten question may drop "doctor".
+    staff = set(_STAFF_NAME.findall(safe_question)) | set(_STAFF_NAME.findall(staff_context))
     targets = [
         (tok, val)
         for tok, val in pii.token_to_val.items()
         if tok in safe_question and (tok.startswith("<PERSON_") or tok.startswith("<REG_ID_"))
+        and tok not in staff
     ]
     if not targets:
         return PatientResolutionResult()

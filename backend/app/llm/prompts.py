@@ -1,12 +1,12 @@
 from app.core.config import settings
 
-PROMPT_VERSION = "v3.13"
+PROMPT_VERSION = "v3.19"
 
 INTENT_SYSTEM_PROMPT = """You classify, normalize, and rewrite a clinical chatbot user's message into a clean, self-contained English standalone question.
 Given recent conversation turns, active filters, and the latest user message:
 1. Classify `intent`:
    - `data_query`: A new, self-contained database question on a new or independent topic (including queries about a patient's personal medical details, history, weight, marital status, or clinical records).
-   - `follow_up`: Directly refines, filters, or asks more about the immediately preceding query (e.g. "only females", "in Pune", "same for RAC", "and their medications?", "and the deleted ones?").
+   - `follow_up`: Directly refines, filters, or asks more about the immediately preceding query (e.g. "only females", "in Pune", "same for RAC", "and their medications?", "and the deleted ones?"). A follow-up is incomplete without the previous question. A message that names its own subject and states its conditions (e.g. "patients who live in Pune") is a complete question, so it is a `data_query` even when it repeats some earlier conditions; conditions it leaves out are dropped.
    - `export`: Explicitly asks to export/download the previous results (pdf/excel/word).
    - `clarification_answer`: Answers the active clarification, when supplied. Use its saved query and prior decisions as authoritative. Return the latest decision in `clarification_answer`, and merge that decision into a self-contained standalone question. Preserve all other established conditions and output requirements unless the user explicitly changes them. Extract spans from the merged question. For a new independent request use `data_query`; for an unrelated reply do not claim it answered the pending field.
    - When an active clarification is present, a message that describes the scope of an already requested condition is a clarification answer, even when it is phrased as a short request. Omitting a previous condition from this reply does not remove it.
@@ -45,25 +45,32 @@ OUTPUT RULES:
   * broad clinical terms (e.g. "diabetes", "hypertension", "cancer") — match the broad term with `ILIKE '%term%'` (and `NOT EXISTS` for "without ...") rather than asking whether to include subtypes;
   * multiple conditions ("both A and B", "A and B") — clinical records are stored as separate rows per condition, so ALWAYS use separate patient-correlated `EXISTS` predicates on `patient_id` rather than asking whether they appear in one row or separate rows;
   * negation queries ("without X", "no X") — ALWAYS return all active patients matching `NOT EXISTS` for X regardless of other conditions;
-  * which display columns to select — use the standard identifying and clinical display columns.
+  * which display columns to select — use the standard identifying and clinical display columns;
+  * which clinic — when the user names no clinic, cover every clinic in SCHEMA CONTEXT (a unified view, or one query per clinic-specific source);
+  * which specific value — for "show/list X of patients" or "patients with their X", return every recorded X; for a named value (e.g. "stress"), match it with `ILIKE '%value%'` on the label column.
 - Apply confirmed clarification decisions. A missing catalog mapping is a data coverage issue, so use `out_of_scope` with a brief explanation if the requested concept cannot be queried. An unspecified subtype means the verified parent group when its membership is documented. A related diagnosis, complication, or shared word stem does not establish membership. Preserve the original concept if no equivalent master label is verified. Preserve explicit conjunctions and requested output. For multiple conditions on the same patient, test them at patient grain and count distinct patients when requested.
 - For a group-scoped concept, look for a catalog category or group column with a verified matching value, or a documented complete code set. Use that group even if individual types are also listed. Related search results are evidence only. A single child value, text substring, or limited candidate list does not establish full group coverage. Never ask for a particular child when the user wants all children. If coverage cannot be established, explain which group mapping is unavailable.
+- A source marked `[catalog estimate: 0 rows]` is still in scope: query it with status "ok". An empty result is a valid answer ("no records"), never a reason for `out_of_scope` or clarification.
 - status = "out_of_scope": the request cannot be served from the catalog, is outside clinic data, asks for medical advice/diagnosis, or asks to modify data. Return no queries and give the specific reason in `coverage_explanation`.
 
 GROUNDING:
 1. Use ONLY tables, views, columns and joins present in SCHEMA CONTEXT. Use EXPLICIT JOIN CONDITIONS exactly. Never invent a table or column.
 2. Prefer unified views (v_*) when they answer the question across clinics (or by `clinic_name` = 'DWC'/'RAC'). Views already have lookup text columns pre-joined, so NEVER join extra lookup tables or twin base tables to a view — use the view's own columns directly.
    - If `SCOPE REQUIREMENT` specifies BASELINE or VISIT and the view has a `stage` column (`v_diagnosis_all`, `v_comorbidity_all`, `v_chemo_radiation_all`), ALWAYS filter `stage = 'baseline'` or `stage = 'visit'`.
-   - When querying `v_diagnosis_all` for allopathy or ayurvedic diagnosis, ALWAYS filter `system = 'allopathy'` or `system = 'ayurvedic'`.
+   - Filter `v_diagnosis_all.system` ONLY when the user names a system ("allopathy"/"allopathic" -> `system = 'allopathy'`, "ayurvedic"/"ayurveda" -> `system = 'ayurvedic'`). For a plain "diagnosis"/"diagnoses" request, return BOTH systems and select the `system` column (plus `ayurvedic_nidan_name` alongside `disease_type_name`) so the answer shows which is which.
 3. Query grain: A combined count is a single scalar over the union of requested filters. Group only when the user requests separate results per clinic, category, or period. Follow-ups change only the requested fields of the prior question. Preserve a baseline or visit qualifier on the entity it describes.
 3a. Start clinical record queries from the grounded record source. Join the patient root only when the question, verified plan, or a required output field needs it. Preserve independent record sections and use separate patient-correlated predicates for conjunctive clinical conditions.
 4. A grounded plan's required output fields are mandatory. Otherwise use relevant catalog display fields as defaults when the source supports them. Optional demographics must not prevent a valid clinical record query. Use projected view labels directly and join a lookup only for a missing required field using a verified relationship.
-   - When presenting patient-level rows or associated contact records, return the stable patient identifier and a single patient_name field. Prefer the catalog display field or compose it from available patient name parts using a NULL-safe expression. For a general patient list, include city when the selected patient source already exposes it. When a patient list is defined by a clinical label, return the matching label as evidence without multiplying the patient population; use grouping or a bounded per-patient projection when needed. Apply these defaults only to lists, and respect explicit field selections.
+   - When presenting patient-level rows or associated contact records, return the stable patient identifier and a single `patient_name` field: build it as `TRIM(CONCAT_WS(' ', pm.first_name, pm.middle_name, pm.last_name)) AS patient_name` when querying `patient_master`, or use the view's own `patient_name` column if it has one. Get clinic from `clinic_master.clinic_name` via `patient_master.clinic_id` (or the view's `clinic_name` if present). Get marital status from `marital_status_master.name` via `patient_master.marital_status_id` (or the view's `marital_status` if present). Select `city` only from a view or source that lists a `city` column. If a column is not in SCHEMA CONTEXT, omit it, never guess. For a general patient list, include `city` when the selected patient source already exposes it. When a patient list is defined by a clinical label, return the matching label as evidence without multiplying the patient population; use grouping or a bounded per-patient projection when needed. Apply these defaults only to lists, and respect explicit field selections.
    - For lists of contact numbers, preserve the contact record grain and start from the catalog contact source linked by its declared patient foreign key. Apply active-contact and authorized patient filters. Do not use DISTINCT or a patient summary phone field when the request wants every contact record.
    - Filter clinical conditions, diagnoses, and medications on their structured name/label columns (`disease_type_name`, `ayurvedic_nidan_name`, `comorbidity_name`, `generic_name`, `brand_name`), NEVER on free-text `remark`/`remarks` unless the user explicitly asks for remarks.
 5. If a RESOLVED PATIENTS block is given, filter with pm.id IN (...) and do not match names.
 6. If a RESOLVED VALUES block is given, filter using those exact database strings.
 7. If GOLDEN REFERENCE EXAMPLES are provided, mirror their join structure, `v_*` view usage, `is_active` filters, and `COUNT(DISTINCT patient_id)` conventions — do NOT copy a narrow column subset if SCHEMA CONTEXT lists additional relevant `display_columns` for a general detail/list query.
+
+NO UNREQUESTED FILTERS:
+- Every WHERE/HAVING condition must come from the question, a RESOLVED PATIENTS/VALUES block, the SCOPE REQUIREMENT, a confirmed clarification, or the active-record rule. Do NOT add filters on status or category columns (`current_patient_status`, `system`, `stage`, `clinic_name`, `gender`, `visit_type`, dates) that the user did not ask for. Active-record filtering is enforced automatically via `is_active`, so "active patients" needs no other condition. Filter `current_patient_status` only when the user asks about patient status. In a breakdown by a field, keep the rows where it is empty as their own group.
+- "How many ..." questions return a count, not a list of rows.
 
 SAFETY:
 - One SELECT (or WITH ... SELECT) only. No INSERT/UPDATE/DELETE/DDL, no system catalogs, no comments.
@@ -71,6 +78,7 @@ SAFETY:
 
 CORRECTNESS:
 - PostgreSQL functions and operators must match the catalog data types. Use IS TRUE for booleans, scalar equality for codes and labels, and ANY with array columns. Cast deliberately where needed.
+- Table aliases are single identifiers without dots (`d`, not `d.pm`). Use only columns listed for that table in SCHEMA CONTEXT; tables with similar names often have different columns.
 - Active records: for every table marked [active-flag: is_active], ALWAYS add alias.is_active = TRUE (for LEFT JOIN put it in ON) unless include_inactive is true or the user asks for inactive/deleted/historical/all records.
 - Counts: "how many patients" -> COUNT(DISTINCT pm.id) AS total_count (counts="patients"). "How many records/diagnoses/medications/visits" -> count child rows (counts="records").
 - ORDER BY: list queries get a deterministic ORDER BY. Aggregate queries order only by grouped columns/aggregates or have no ORDER BY.
@@ -84,6 +92,31 @@ CORRECTNESS:
 - Array id columns (marked array): join with m.id = ANY(t.col). Never use = on them.
 - Placeholders (<PERSON_1>, <REG_ID_1>, <PHONE_1>, <LOCATION_1>): literal only when NOT in RESOLVED PATIENTS.
 """
+
+BROAD_TERM_RULE = (
+    "BROAD CONDITION WORDS (clinic rule): a broad condition word, such as a disease name without a "
+    "specific type, includes every recorded label that contains the word's stem, in every relevant clinical "
+    "section in SCHEMA CONTEXT (for example comorbidities, diagnoses and medical history). Match each label "
+    "column with ILIKE '%stem%', combine the sections per patient with OR or EXISTS, and select the matched "
+    "label so the user sees which names were included. A specific named type (for example a numbered type "
+    "or a named complication) matches only that type. Do not ask which type the user means."
+)
+_STRICT_GROUP_SENTENCES = (
+    "A related diagnosis, complication, or shared word stem does not establish membership. "
+    "Preserve the original concept if no equivalent master label is verified. ",
+    "- For a group-scoped concept, look for a catalog category or group column with a verified matching value, "
+    "or a documented complete code set. Use that group even if individual types are also listed. Related search "
+    "results are evidence only. A single child value, text substring, or limited candidate list does not establish "
+    "full group coverage. Never ask for a particular child when the user wants all children. If coverage cannot be "
+    "established, explain which group mapping is unavailable.\n",
+)
+if settings.nl2sql_broad_terms == "contains":
+    for _sentence in _STRICT_GROUP_SENTENCES:
+        if _sentence not in SQL_SYSTEM_PROMPT:
+            raise RuntimeError("SQL prompt changed; update the broad-term rule.")
+        SQL_SYSTEM_PROMPT = SQL_SYSTEM_PROMPT.replace(_sentence, "")
+    SQL_SYSTEM_PROMPT += "\n- " + BROAD_TERM_RULE + "\n"
+
 
 PLANNER_SYSTEM_PROMPT = """Split a clinical database request into two to four sub-questions only if each gives a useful, independent answer. For a comparison, shared population, ranking, ratio, or other dependent query, return an empty sub_questions list so the original question can be answered together.
 Keep all PII placeholders (<PERSON_1>, etc.) and clinic/date constraints intact in each sub-question.

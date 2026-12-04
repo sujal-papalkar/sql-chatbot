@@ -85,6 +85,8 @@ class LLMClient:
         max_tokens: int = 1200,
     ) -> tuple[T, LLMCallMeta]:
         model = self.model_for_task(task)
+        if response_model.__name__ == "SQLIntentReview" and settings.review_model:
+            model = settings.review_model
         last_exc: Exception | None = None
         t0 = time.perf_counter()
         if settings.app_env.lower() == "dev":
@@ -97,10 +99,16 @@ class LLMClient:
             )
 
         request_options = (
-            {"max_completion_tokens": max_tokens}
-            if task == "sql" and model == "gpt-6.2-sol"
+            {"max_completion_tokens": max_tokens + settings.llm_reasoning_headroom_tokens}
+            if model.startswith("gpt-6")
             else {"temperature": temperature, "max_tokens": max_tokens}
         )
+        effort = (
+            settings.review_reasoning_effort if response_model.__name__ == "SQLIntentReview"
+            else getattr(settings, f"{task}_reasoning_effort", "")
+        )
+        if effort and model.startswith("gpt-6"):
+            request_options["reasoning_effort"] = effort
         budget = current_budget.get()
         for attempt in range(3):
             if budget:
@@ -145,7 +153,15 @@ class LLMClient:
                 if exc.status_code >= 500 or exc.status_code == 429:
                     last_exc = exc
                 else:
+                    logger.error(
+                        "[STAGE:llm_error] task=%s model=%s status=%s message=%s",
+                        task, model, exc.status_code, sanitize_for_log(str(exc.message), max_len=400),
+                    )
                     raise
+            logger.warning(
+                "[STAGE:llm_retry] task=%s model=%s attempt=%d error=%s message=%s",
+                task, model, attempt + 1, type(last_exc).__name__, sanitize_for_log(str(last_exc), max_len=300),
+            )
             if attempt < 2:
                 await asyncio.sleep(0.6 * (2 ** attempt))
 

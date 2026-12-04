@@ -1,4 +1,5 @@
 import asyncio
+import os
 import json as _json
 import logging
 from typing import Optional
@@ -61,9 +62,15 @@ async def get_readonly_pool() -> asyncpg.Pool:
                 server_settings={"search_path": _search_path(), "statement_timeout": "10s"},
             )
         except Exception as exc:
-            if settings.app_env.lower() in {"prod", "production"}:
-                raise RuntimeError(f"Read-only pool initialization failed in prod: {exc}") from exc
-            logger.warning("Read-only role '%s' unavailable (%s); falling back in dev.", ro_user, exc)
+            # Never run LLM-generated SQL on the privileged app pool. In dev the fallback
+            # must be requested explicitly with ALLOW_PRIVILEGED_SQL_IN_DEV=true.
+            allow = os.environ.get("ALLOW_PRIVILEGED_SQL_IN_DEV", "").lower() in {"1", "true", "yes"}
+            if settings.app_env.lower() != "dev" or not allow:
+                raise RuntimeError(
+                    f"Read-only role '{ro_user}' is unavailable ({exc}). Create it with "
+                    "scripts/create_readonly_role.sql and set DB_READONLY_USER/DB_READONLY_PASSWORD."
+                ) from exc
+            logger.warning("Read-only role '%s' unavailable (%s); ALLOW_PRIVILEGED_SQL_IN_DEV fallback in use.", ro_user, exc)
             _ro_pool = await get_pool()
     return _ro_pool
 
